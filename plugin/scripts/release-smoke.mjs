@@ -52,7 +52,12 @@ try {
   const policy = await policyEvent;
   await policy.waitForURL(extensionOrigin + '/privacy.html');
   await expect(policy.getByRole('heading', { name: '隐私与数据说明', exact: true })).toBeVisible();
-  await expect(policy.locator('body')).toContainText('模型服务商');
+  await expect(policy.locator('body')).toContainText('合作的 AI 模型服务');
+  await expect(policy.getByRole('link', { name: '查看运营方公开隐私政策' })).toHaveAttribute('href', /^https:\/\//);
+  await policy.setViewportSize({ width: 432, height: 700 });
+  assert.equal(await policy.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, '隐私说明在窄窗口应完整显示');
+  await policy.screenshot({ path: path.join(output, 'privacy.png'), fullPage: true });
+  await policy.setViewportSize({ width: 1440, height: 1000 });
   // 验证隐私页按钮打开排版后的许可页，原始文本仍保留下载入口。
   await policy.getByRole('link', { name: '查看第三方许可与资产来源' }).click();
   await policy.waitForURL(extensionOrigin + '/THIRD_PARTY_NOTICES.html');
@@ -65,9 +70,6 @@ try {
   await expect(firstLicense).toContainText('Permission is hereby granted');
   await expect(policy.getByRole('link', { name: '下载原始许可文本' })).toHaveAttribute('href', 'THIRD_PARTY_NOTICES.txt');
   await policy.screenshot({ path: path.join(output, 'third-party-notices.png'), fullPage: true });
-  await policy.setViewportSize({ width: 432, height: 700 });
-  assert.equal(await policy.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, '隐私说明在窄窗口应完整显示');
-  await policy.screenshot({ path: path.join(output, 'privacy.png'), fullPage: true });
 
   await context.route('https://www.emag.ro/**', (route) => route.fulfill({
     contentType: 'text/html; charset=utf-8',

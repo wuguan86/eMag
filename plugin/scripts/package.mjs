@@ -31,9 +31,7 @@ function checkReleaseConfiguration() {
     throw new Error('正式品名服务必须使用公开 HTTPS 站点根地址。');
   }
   if (!environment.VITE_SUPPORT_EMAIL?.trim()) throw new Error('请配置公开联系邮箱 VITE_SUPPORT_EMAIL 后再打包。');
-  const missing = ['VITE_PUBLISHER_NAME', 'VITE_PRIVACY_POLICY_URL', 'VITE_MODEL_PROVIDER', 'VITE_DATA_RETENTION_NOTICE']
-    .filter((name) => !environment[name]?.trim());
-  if (missing.length) console.warn('上架资料仍待运营方补充，随包说明会如实显示待确认项：' + missing.join('、'));
+  if (!environment.VITE_PRIVACY_POLICY_URL?.trim()) throw new Error('请配置公开隐私政策地址 VITE_PRIVACY_POLICY_URL 后再打包。');
   return url.origin;
 }
 

@@ -2,31 +2,52 @@ import { describe, expect, it } from 'vitest';
 import { renderPrivacyPage, renderThirdPartyNoticesPage, normalizePublicPolicyUrl } from '../scripts/release/disclosures';
 
 describe('随包隐私说明', () => {
-  it('披露本地资料、品名服务转发和图搜的实际数据流', () => {
-    const html = renderPrivacyPage({ VITE_GPSR_API_ORIGIN: 'https://emag.toutouapp.cn', VITE_SUPPORT_EMAIL: 'support@example.com' });
-    expect(html).toContain('品名和语言');
-    expect(html).toContain('模型服务商');
-    expect(html).toContain('1688');
-    expect(html).toContain('chrome.storage.local');
-    expect(html).toContain('会话结束');
-    expect(html).toContain('https://emag.toutouapp.cn');
-    expect(html).toContain('mailto:support@example.com');
+  it('展示七节正式说明和许可入口', () => {
+    const html = renderPrivacyPage({});
+    expect(html).toContain('2026 年 12 月 3 日');
     expect(html).toContain('独立第三方');
+    expect([...html.matchAll(/<h2>([^<]+)<\/h2>/g)].map((match) => match[1])).toEqual([
+      '一、运营与联系', '二、本机保存的数据', '三、品名提炼与翻译', '四、1688 图片搜索',
+      '五、权限用途', '六、服务日志与数据管理', '七、适用范围与使用核对',
+    ]);
+    expect(html).toContain('浏览器的本地存储');
+    expect(html).toContain('原文语言');
+    expect(html).toContain('合作的 AI 模型服务');
+    expect(html).toContain('提交给 1688');
+    expect(html).toContain('自有品名服务的应用日志');
+    expect(html).toContain('30 个自然日');
     expect(html).toContain('href="THIRD_PARTY_NOTICES.html">查看第三方许可与资产来源</a>');
-    expect(html).not.toContain('<script');
+    expect([...html.matchAll(/<tr><td>([^<]+)/g)].map((match) => match[1])).toEqual([
+      'storage', 'activeTab / scripting', 'sidePanel', 'www.emag.ro', 'air.1688.com / detail.1688.com', '云端品名与翻译服务站点',
+    ]);
+  });
+
+  it('不发布内部配置或开发提示', () => {
+    const html = renderPrivacyPage({
+      VITE_GPSR_API_ORIGIN: 'https://private-api.example.com',
+      VITE_MODEL_PROVIDER: '内部模型名称测试值',
+      VITE_DATA_RETENTION_NOTICE: '该策略需要在服务器重新部署后生效。',
+    });
+    expect(html).not.toMatch(/private-api\.example\.com|内部模型名称测试值|服务器重新部署|尚待|部署层日志|实际控制台配置|chrome\.storage|localStorage|JPEG|90 秒/);
+  });
+
+  it('缺省使用正式运营信息，未配置网址时省略公开政策链接', () => {
+    const html = renderPrivacyPage({});
+    expect(html).toContain('四川润林寰宇贸易有限责任公司');
+    expect(html).toContain('mailto:591004761@qq.com');
+    expect(html).not.toContain('查看运营方公开隐私政策');
   });
 
   it('动态运营信息进行 HTML 转义，并提供公开政策入口', () => {
-    const html = renderPrivacyPage({ VITE_PUBLISHER_NAME: '<script>测试</script>', VITE_PRIVACY_POLICY_URL: 'https://example.com/privacy?a=1&b=2' });
+    const html = renderPrivacyPage({
+      VITE_PUBLISHER_NAME: '<script>测试</script>',
+      VITE_SUPPORT_EMAIL: 'support@example.com',
+      VITE_PRIVACY_POLICY_URL: 'https://policy.example.com/privacy?a=1&b=2',
+    });
     expect(html).toContain('&lt;script&gt;测试&lt;/script&gt;');
-    expect(html).toContain('https://example.com/privacy?a=1&amp;b=2');
+    expect(html).toContain('mailto:support@example.com');
+    expect(html).toContain('href="https://policy.example.com/privacy?a=1&amp;b=2" target="_blank" rel="noopener noreferrer">查看运营方公开隐私政策</a>');
     expect(html).not.toContain('<script>');
-  });
-
-  it('未确认的上游保存与训练规则明确提示联系运营方核实', () => {
-    const html = renderPrivacyPage({});
-    expect(html).toContain('数据保存和训练规则尚待运营方确认');
-    expect(html).not.toContain('永不保存');
   });
 
   it.each(['javascript:alert(1)', 'http://example.com/privacy', 'https://user:password@example.com/privacy', 'https://localhost/privacy', 'https://127.0.0.1/privacy'])('拒绝不安全的公开政策地址 %s', (url) => {
