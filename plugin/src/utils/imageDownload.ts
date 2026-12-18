@@ -36,7 +36,7 @@ export async function fetchJpegImage(imageUrl: string, request: typeof fetch = f
   } finally { bitmap.close(); }
 }
 
-export function downloadBlob(blob: Blob, fileName: string, extension: 'jpg' | 'png' = 'jpg'): void {
+export function downloadBlob(blob: Blob, fileName: string, extension: 'jpg' | 'png' | 'csv' = 'jpg'): void {
   const objectUrl = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = objectUrl;

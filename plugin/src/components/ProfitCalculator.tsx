@@ -10,8 +10,7 @@ import { ProductSignals } from './ProductSignals';
 import { formatPagePrice } from '../utils/productSignals';
 import { useProfitVat } from './useProfitVat';
 import { isAwaitingProductContent } from '../utils/productStatus';
-import { downloadBlob, fetchJpegImage } from '../utils/imageDownload';
-import { blobToBase64, buildImageSearchUrl } from '../utils/imageSearchProtocol';
+import { start1688ImageSearch } from '../utils/start1688ImageSearch';
 import { matchCommission } from '../config/commissionRules';
 import { normalizeReference } from '../utils/productMetadata';
 import { formatVoucherSummary, resolveVoucherPriceRon } from '../utils/voucher';
@@ -70,31 +69,12 @@ export function ProfitCalculator({ product }: { product: ProductSnapshot }) {
   };
   const prepareImageSearch = () => {
     if (!product.imageUrl || imageStatus === 'preparing') return;
-    const jobId = crypto.randomUUID();
-    const imageSearchTab = window.open(buildImageSearchUrl(jobId), '_blank');
-    if (!imageSearchTab) {
-      setImageError('浏览器阻止了新标签页，请允许此站点打开弹出窗口后重试。');
-      setImageStatus('error');
-      return;
-    }
-    imageSearchTab.opener = null;
     setImageStatus('preparing');
     setImageError('');
-    void (async () => {
-      let jpeg: Blob | null = null;
-      try {
-        jpeg = await fetchJpegImage(product.imageUrl!);
-        const fileName = `emag-${product.productId}.jpg`;
-        const imageBase64 = await blobToBase64(jpeg);
-        const response = await chrome.runtime.sendMessage({ type: 'QUEUE_1688_IMAGE_SEARCH', jobId, fileName, imageBase64 });
-        if (!response?.ok) throw new Error(response?.error ?? '扩展无法将图片交给 1688 页面。');
-        setImageStatus('ready');
-      } catch (error) {
-        if (jpeg) downloadBlob(jpeg, `emag-${product.productId}.jpg`);
-        setImageError(`${error instanceof Error ? error.message : 'JPEG图片准备失败，请重试。'}${jpeg ? ' 已下载 JPEG，可在 1688 手动上传。' : ''}`);
-        setImageStatus('error');
-      }
-    })();
+    void start1688ImageSearch(product.imageUrl, product.productId).then(() => setImageStatus('ready'), (error: Error) => {
+      setImageError(error.message);
+      setImageStatus('error');
+    });
   };
   return <>
     <style>{profitStyles}</style>

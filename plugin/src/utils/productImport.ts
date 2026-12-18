@@ -25,6 +25,7 @@ function importedName(text: string, url: string): ProductNameSource {
 export async function readCurrentProduct(product: ProductSnapshot | null): Promise<{
   source: ProductNameSource;
   fields?: Imported1688Fields;
+  skus?: string[];
 }> {
   if (product?.title?.trim()) return { source: importedName(product.title.trim(), product.url) };
   if (!globalThis.chrome?.tabs || !globalThis.chrome.scripting) throw new Error('请在 eMAG 或 1688 商品页打开插件后导入。');
@@ -65,6 +66,7 @@ export async function readCurrentProduct(product: ProductSnapshot | null): Promi
       model: attributeValue(attributes, /^(?:货号|型号|产品编号|产品型号|款号)$/),
       productSize: attributeValue(attributes, /^(?:产品尺寸|尺寸规格|包装尺寸|尺寸)$/),
     },
+    ...(typeof parsed === 'object' && parsed.skus?.length ? { skus: parsed.skus } : {}),
   };
 }
 

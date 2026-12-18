@@ -15,6 +15,7 @@ interface ImageJob {
 import { handleGpsrNameRequest } from './utils/gpsrTranslationProxy';
 import { emagMarketFromUrl } from './utils/emagMarket';
 import { productIdFromUrl } from './utils/structuredProduct';
+import { listingMarketFromUrl } from './content/listing/listingRoute';
 
 void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false })
   .catch((error: unknown) => console.warn('设置工具栏侧边栏入口失败。', error));
@@ -79,8 +80,9 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, respond) => {
   }
 
   if (isQueueMessage(message)) {
-    if (sender.id !== chrome.runtime.id || !sender.url?.startsWith('https://') || !productIdFromUrl(sender.url)) {
-      respond({ ok: false, error: '图搜任务只能从 eMAG 商品页创建。' });
+    if (sender.id !== chrome.runtime.id || !sender.url?.startsWith('https://')
+      || !(productIdFromUrl(sender.url) || listingMarketFromUrl(sender.url))) {
+      respond({ ok: false, error: '图搜任务只能从 eMAG 商品页、搜索页或类目列表页创建。' });
       return;
     }
     const job: ImageJob = { ...message, expiresAt: Date.now() + 90_000 };

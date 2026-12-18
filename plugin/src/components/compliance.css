@@ -50,3 +50,13 @@
 .gpsr-label-tab > .gpsr-export-bar { position: static; flex-shrink: 0; padding: 9px 16px; box-shadow: none; }
 .gpsr-export-bar .gpsr-image-download { margin-top: 7px; }
 .gpsr-export-bar .export-message { margin-top: 5px !important; }
+.gpsr-batch-section { padding-top: 8px !important; }
+.gpsr-mode-switch, .gpsr-sku-actions { display: flex; gap: 8px; margin: 8px 0; }
+.gpsr-mode-switch button { flex: 1; border: 1px solid #dce4ef; border-radius: 7px; padding: 8px; background: #fff; color: #52647c; }
+.gpsr-mode-switch button.active { border-color: #3478d4; background: #eef5ff; color: #1764bd; }
+.gpsr-sku-row { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 38px 34px 10px 8px; margin: 8px 0; border: 1px solid #dce4ef; border-radius: 8px; }
+.gpsr-sku-row > label { display: grid; gap: 4px; color: #52647c; font-size: 12px; }
+.gpsr-sku-row input:not([type="checkbox"]) { width: 100%; min-width: 0; box-sizing: border-box; border: 1px solid #dce4ef; border-radius: 5px; padding: 7px; color: #26364a; }
+.gpsr-sku-select { position: absolute; top: 12px; left: 8px; display: flex !important; align-items: center; gap: 4px !important; }
+.gpsr-sku-row .notice { margin: 0; }
+.gpsr-sku-remove { position: absolute; top: 7px; right: 4px; padding: 5px; }

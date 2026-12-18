@@ -1,7 +1,7 @@
 export type OfferAttribute = [string, string];
 
 // 此函数会被 Chrome 序列化到商品页执行，解析所需的运行时代码必须全部定义在函数内部。
-export function read1688Offer(): { title: string; attributes: OfferAttribute[] } {
+export function read1688Offer(): { title: string; attributes: OfferAttribute[]; skus: string[] } {
   const title = document.title.trim().match(/^(.+)\s+-\s+阿里巴巴$/)?.[1].trim() ?? '';
   const attributes: OfferAttribute[] = [];
   const seen = new Set<string>();
@@ -108,5 +108,31 @@ export function read1688Offer(): { title: string; attributes: OfferAttribute[] }
   for (const script of document.querySelectorAll('script')) {
     for (const value of jsonValues(script.textContent ?? '')) collectJsonAttributes(value);
   }
-  return { title, attributes };
+  const skus: string[] = [];
+  const skuSeen = new Set<string>();
+  const addSku = (value: string) => {
+    const normalized = value.replace(/\s+/g, ' ').trim();
+    if (normalized && normalized.length <= 120 && !skuSeen.has(normalized)) {
+      skuSeen.add(normalized);
+      skus.push(normalized);
+    }
+  };
+  for (const element of document.querySelectorAll('[class*="sku"], [class*="Sku"], [data-sku], [class*="prop-item"]')) {
+    const value = text(element);
+    if (value && value.length <= 120 && !/^(?:选择|库存|价格|数量|规格)$/i.test(value)) addSku(value);
+  }
+  for (const script of document.querySelectorAll('script')) {
+    for (const value of jsonValues(script.textContent ?? '')) {
+      const visit = (item: unknown) => {
+        if (Array.isArray(item)) { item.forEach(visit); return; }
+        if (!item || typeof item !== 'object') return;
+        const record = item as Record<string, unknown>;
+        const label = record.name ?? record.label ?? record.value ?? record.text;
+        if (typeof label === 'string' && /sku|规格|颜色|尺码|尺寸/i.test(String(record.type ?? record.name ?? ''))) addSku(label);
+        Object.values(record).forEach(visit);
+      };
+      visit(value);
+    }
+  }
+  return { title, attributes, skus };
 }

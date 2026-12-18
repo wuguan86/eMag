@@ -51,6 +51,26 @@
     },
     {
       "matches": [
+        "https://www.emag.ro/search*",
+        "https://emag.ro/search*",
+        "https://www.emag.bg/search*",
+        "https://emag.bg/search*",
+        "https://www.emag.hu/search*",
+        "https://emag.hu/search*",
+        "https://www.emag.ro/*/c*",
+        "https://emag.ro/*/c*",
+        "https://www.emag.bg/*/c*",
+        "https://emag.bg/*/c*",
+        "https://www.emag.hu/*/c*",
+        "https://emag.hu/*/c*"
+      ],
+      "js": [
+        "src/content/listing/index.tsx"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
         "https://air.1688.com/kapp/1688-search/pc-image-search/*"
       ],
       "js": [

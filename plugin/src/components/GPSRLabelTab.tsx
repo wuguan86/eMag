@@ -4,7 +4,8 @@ import type { Company, ProductSnapshot } from '../types';
 import { useComplianceProfile } from '../storage/profile';
 import { useGpsrLabelDraft } from '../storage/gpsrLabelDraft';
 import { flushStorage } from '../storage/localStore';
-import { exportGpsrLabel } from '../utils/pdf/gpsrLabel';
+import { exportGpsrLabel, exportGpsrLabelBatch } from '../utils/pdf/gpsrLabel';
+import { createSkuBatchNumbers, mergeGpsrSkuData, type GpsrSkuRow } from '../utils/gpsrSkuBatch';
 import { exportGpsrLabelImage } from '../utils/gpsrLabelImage';
 import { CompanyFields } from './CompanyFields';
 import { FeedbackDialog } from './FeedbackDialog';
@@ -13,6 +14,7 @@ import { GpsrLabelSettings } from './GpsrLabelSettings';
 import { GpsrProductFields } from './GpsrProductFields';
 import { GpsrTraceabilityFields } from './GpsrTraceabilityFields';
 import { useGpsrProductNames } from './useGpsrProductNames';
+import { GpsrSkuBatchFields } from './GpsrSkuBatchFields';
 
 export function GPSRLabelTab({ product }: { product: ProductSnapshot | null }) {
   const container = useRef<HTMLDivElement>(null);
@@ -23,8 +25,13 @@ export function GPSRLabelTab({ product }: { product: ProductSnapshot | null }) {
   const [exporting, setExporting] = useState(false);
   const [previewValid, setPreviewValid] = useState(false);
   const [serviceOpen, setServiceOpen] = useState(false);
+  const [batchMode, setBatchMode] = useState(false);
+  const [skuRows, setSkuRows] = useState<GpsrSkuRow[]>([]);
   const onPreviewValidity = useCallback((valid: boolean) => setPreviewValid(valid), []);
   const data = useMemo(() => ({ draft: label.draft, euRep: companyFields.profile.euRep, manufacturer: companyFields.profile.manufacturer }), [label.draft, companyFields.profile.euRep, companyFields.profile.manufacturer]);
+  const onImportedSkus = (skus: string[]) => {
+    if (skus.length) setSkuRows(skus.map((name, index) => ({ id: `${Date.now()}-${index}`, selected: true, name, batch: '', ean13: '' })));
+  };
 
   const updateCompany = (role: 'euRep' | 'manufacturer', key: keyof Company, value: string) => {
     (role === 'euRep' ? companyFields.setEuRep : companyFields.setManufacturer)(key, value);
@@ -37,7 +44,13 @@ export function GPSRLabelTab({ product }: { product: ProductSnapshot | null }) {
     setExportMessage(`正在准备本地 ${formatName}…`);
     try {
       await flushStorage();
-      if (format === 'pdf') await exportGpsrLabel(data);
+      if (format === 'pdf' && batchMode) {
+        if (!label.draft.material) throw new Error('请先填写产品材质。');
+        const selected = mergeGpsrSkuData(data, skuRows);
+        if (!selected.length) throw new Error('请至少勾选一个 SKU。');
+        if (selected.some((item) => !item.draft.batch)) throw new Error('请填写每个已勾选 SKU 的 Batch Number。');
+        await exportGpsrLabelBatch(selected, (completed, total) => setExportMessage(`正在生成第 ${completed}/${total} 页标签…`));
+      } else if (format === 'pdf') await exportGpsrLabel(data);
       else await exportGpsrLabelImage(data);
       setExportMessage(`${formatName} 已生成并发起下载。`);
     } catch (error) {
@@ -58,18 +71,32 @@ export function GPSRLabelTab({ product }: { product: ProductSnapshot | null }) {
         container.current?.querySelector(`#${id}`)?.scrollIntoView({ block: 'start', behavior: 'auto' });
       }}>{title}</button>)}
     </nav>
-    <GpsrProductFields sectionId="gpsr-product" draft={label.draft} onField={label.setField} names={names}/>
+    <GpsrProductFields sectionId="gpsr-product" draft={label.draft} onField={label.setField} names={names} onImportedSkus={onImportedSkus}/>
     <CompanyFields sectionId="gpsr-eu-rep" company={companyFields.profile.euRep} onChange={(key, value) => updateCompany('euRep', key, value)} gpsr
       headingAction={<button className="gpsr-service-link" type="button" onClick={() => setServiceOpen(true)}>没有欧代？点击特惠办理</button>}/>
     <CompanyFields sectionId="gpsr-manufacturer" manufacturer company={companyFields.profile.manufacturer} onChange={(key, value) => updateCompany('manufacturer', key, value)} gpsr/>
     <GpsrTraceabilityFields sectionId="gpsr-traceability" draft={label.draft} onField={label.setField}/>
+    <section className="section gpsr-batch-section" aria-label="追溯码与导出模式">
+      <h2 className="section-title">追溯码 / 导出模式</h2>
+      <div className="gpsr-mode-switch" role="group" aria-label="导出模式">
+        <button className={!batchMode ? 'active' : ''} type="button" aria-pressed={!batchMode} onClick={() => setBatchMode(false)}>单品导出</button>
+        <button className={batchMode ? 'active' : ''} type="button" aria-pressed={batchMode} onClick={() => setBatchMode(true)}>多 SKU 批量导出</button>
+      </div>
+      {batchMode && <GpsrSkuBatchFields rows={skuRows} onAdd={() => setSkuRows((rows) => [...rows, { id: crypto.randomUUID(), selected: true, name: '', batch: '', ean13: '' }])}
+        onChange={(id, key, value) => setSkuRows((rows) => rows.map((row) => row.id === id ? { ...row, [key]: value } : row))}
+        onRemove={(id) => setSkuRows((rows) => rows.filter((row) => row.id !== id))}
+        onNumber={() => setSkuRows((rows) => {
+          const numbers = createSkuBatchNumbers(rows.length);
+          return rows.map((row, index) => ({ ...row, batch: numbers[index] }));
+        })}/ >}
+    </section>
     <GpsrLabelSettings sectionId="gpsr-settings" draft={label.draft} onField={label.setField}/>
     <GpsrLabelPreview sectionId="gpsr-preview" data={data} onValidity={onPreviewValidity}/>
     </div>
     <div className="gpsr-export-bar">
-      <button className="button primary full" type="button" disabled={exporting || !previewValid} onClick={() => { void exportFile('pdf'); }}>
+      <button className="button primary full" type="button" disabled={exporting || !previewValid || (batchMode && !skuRows.some((row) => row.selected))} onClick={() => { void exportFile('pdf'); }}>
         {exporting ? <LoaderCircle size={16} className="spin"/> : <Download size={16}/>}
-        {exporting ? '正在生成…' : '一键下载热敏打印 PDF'}
+        {exporting ? '正在生成…' : batchMode ? '批量下载热敏打印 PDF' : '一键下载热敏打印 PDF'}
       </button>
       <button className="button secondary full gpsr-image-download" type="button" disabled={exporting || !previewValid} onClick={() => { void exportFile('png'); }}>
         <Download size={16}/>下载 PNG 图片

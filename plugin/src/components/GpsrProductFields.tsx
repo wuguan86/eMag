@@ -10,11 +10,12 @@ import type { useGpsrProductNames } from './useGpsrProductNames';
 
 const languageLabels = { ro: '罗马尼亚语 · RO', bg: '保加利亚语 · BG', hu: '匈牙利语 · HU' };
 
-export function GpsrProductFields({ draft, onField, names, sectionId }: {
+export function GpsrProductFields({ draft, onField, names, sectionId, onImportedSkus }: {
   draft: GpsrLabelDraft;
   onField: <Key extends keyof GpsrLabelDraft>(key: Key, value: GpsrLabelDraft[Key]) => void;
   names: ReturnType<typeof useGpsrProductNames>;
   sectionId?: string;
+  onImportedSkus: (skus: string[]) => void;
 }) {
   const materialId = useId();
   const languageId = useId();
@@ -23,7 +24,7 @@ export function GpsrProductFields({ draft, onField, names, sectionId }: {
   const busy = names.pending !== null;
   return <Section id={sectionId} title="产品基础信息">
     <div className="gpsr-product-actions">
-      <button className="button subtle" type="button" disabled={names.pending === 'import'} onClick={() => { void names.importProduct(); }}>从当前商品导入</button>
+      <button className="button subtle" type="button" disabled={names.pending === 'import'} onClick={() => { void names.importProduct().then(onImportedSkus); }}>从当前商品导入</button>
       <button className="button gpsr-reset" type="button" onClick={names.resetProduct}><RotateCcw size={14} aria-hidden="true"/>清空重填</button>
     </div>
     <TextField label="商品原始品名" value={source.text} onChange={(text) => names.setSource({ ...source, text })} maxLength={productTitleLimit} multiline/>

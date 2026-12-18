@@ -242,10 +242,7 @@ export function gpsrLabelLayoutToSvg(layout: GpsrLabelLayout) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${layout.width}mm" height="${layout.height}mm" viewBox="0 0 ${layout.width} ${layout.height}" role="img" aria-label="${label}" xml:space="preserve"><rect width="100%" height="100%" fill="#fff"/>${frame}${rules}${logo}${lines}${layout.icons.map(iconSvg).join('')}${barcode}${qr}</svg>`;
 }
 
-export async function createGpsrLabelPdf(data: GpsrLabelData) {
-  const layout = await createGpsrLabelLayout(data);
-  if (!layout.valid) throw new Error(layout.errors.join('\n'));
-  const doc = new jsPDF({ unit: 'mm', format: [layout.width, layout.height], orientation: layout.width > layout.height ? 'landscape' : 'portrait', compress: true, putOnlyUsedFonts: true });
+async function drawGpsrLabelPage(doc: jsPDF, layout: GpsrLabelLayout) {
   await installFonts(doc);
   doc.setDrawColor(20, 20, 20); doc.setLineWidth(0.3); doc.rect(layout.frame.x, layout.frame.y, layout.frame.width, layout.frame.height);
   doc.setLineWidth(0.3);
@@ -259,11 +256,38 @@ export async function createGpsrLabelPdf(data: GpsrLabelData) {
   for (const code of [layout.barcode, layout.qrCode]) {
     if (code) for (const { x, y, width, height } of codeRectangles(code)) doc.rect(x, y, width, height, 'F');
   }
-  doc.setProperties({ title: 'GPSR product safety label', subject: 'Print at actual size / 100%' });
+}
+
+export async function createGpsrLabelPdf(data: GpsrLabelData) {
+  return createGpsrLabelBatchPdf([data]);
+}
+
+export async function createGpsrLabelBatchPdf(data: readonly GpsrLabelData[], onProgress?: (completed: number, total: number) => void) {
+  if (!data.length) throw new Error('请至少勾选一个 SKU。');
+  const layouts = [];
+  for (const item of data) {
+    const layout = await createGpsrLabelLayout(item);
+    if (!layout.valid) throw new Error(layout.errors.join('\n'));
+    layouts.push(layout);
+  }
+  const first = layouts[0];
+  const doc = new jsPDF({ unit: 'mm', format: [first.width, first.height], orientation: first.width > first.height ? 'landscape' : 'portrait', compress: true, putOnlyUsedFonts: true });
+  for (let index = 0; index < layouts.length; index += 1) {
+    const layout = layouts[index];
+    if (index > 0) doc.addPage([layout.width, layout.height], layout.width > layout.height ? 'landscape' : 'portrait');
+    await drawGpsrLabelPage(doc, layout);
+    onProgress?.(index + 1, layouts.length);
+  }
+  doc.setProperties({ title: 'GPSR product safety labels', subject: 'Print at actual size / 100%' });
   return doc;
 }
 
 export async function exportGpsrLabel(data: GpsrLabelData) {
   const doc = await createGpsrLabelPdf(data);
   doc.save(gpsrLabelFileName(data.draft.ean13, 'pdf'));
+}
+
+export async function exportGpsrLabelBatch(data: readonly GpsrLabelData[], onProgress?: (completed: number, total: number) => void) {
+  const doc = await createGpsrLabelBatchPdf(data, onProgress);
+  doc.save(gpsrLabelFileName(data[0]?.draft.ean13 ?? '', 'pdf'));
 }

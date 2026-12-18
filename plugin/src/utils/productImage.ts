@@ -3,7 +3,7 @@ import { productIdFromUrl } from './structuredProduct';
 
 interface ImageCandidate { url: string; source: string; priority: number; resolution: number; original: boolean }
 
-function safeImageUrl(value: unknown, baseUrl: string): string | null {
+export function safeImageUrl(value: unknown, baseUrl: string): string | null {
   if (typeof value !== 'string' || !value.trim()) return null;
   // 页面属性可能被多次实体转义；仅清理分隔符，不解码签名或重写 CDN 查询参数。
   let decoded = value.trim();
