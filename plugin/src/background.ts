@@ -13,13 +13,15 @@ interface ImageJob {
 }
 
 import { handleGpsrNameRequest } from './utils/gpsrTranslationProxy';
+import { emagMarketFromUrl } from './utils/emagMarket';
+import { productIdFromUrl } from './utils/structuredProduct';
 
 void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false })
   .catch((error: unknown) => console.warn('设置工具栏侧边栏入口失败。', error));
 
 chrome.action.onClicked.addListener((tab) => {
   if (tab.id === undefined) return;
-  if (tab.url && /^https:\/\/www\.emag\.ro\/.+\/pd\/[^/]+/.test(tab.url)) {
+  if (tab.url?.startsWith('https://') && productIdFromUrl(tab.url)) {
     void chrome.tabs.sendMessage(tab.id, { type: 'OPEN_TOOLKIT_DRAWER' })
       .catch((error: unknown) => console.warn('商品页卖家助手尚未就绪，请刷新商品页后重试。', error));
     return;
@@ -50,10 +52,11 @@ function isQueueMessage(message: unknown): message is QueueImageJobMessage {
 
 chrome.runtime.onMessage.addListener((message: unknown, sender, respond) => {
   const host = senderHost(sender);
+  const emagMarket = sender.url ? emagMarketFromUrl(sender.url) : null;
 
   if (typeof message === 'object' && message !== null && 'type' in message && message.type === 'OPEN_PRIVACY_PAGE') {
     const extensionPage = sender.url?.startsWith(chrome.runtime.getURL('/'));
-    if (sender.id !== chrome.runtime.id || !(extensionPage || host === 'www.emag.ro')) {
+    if (sender.id !== chrome.runtime.id || !(extensionPage || emagMarket)) {
       respond({ ok: false, error: '隐私说明请求来源无效。' });
       return;
     }
@@ -66,7 +69,7 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, respond) => {
   if (typeof message === 'object' && message !== null && 'type' in message
     && (message.type === 'REFINE_GPSR_NAME' || message.type === 'TRANSLATE_GPSR_NAME')) {
     const extensionPage = sender.url?.startsWith(chrome.runtime.getURL('/'));
-    const productPage = sender.url?.startsWith('https://www.emag.ro/');
+    const productPage = emagMarket && sender.url?.startsWith('https://');
     if (sender.id !== chrome.runtime.id || !(extensionPage || productPage)) {
       respond({ ok: false, error: '品名服务请求来源无效。' });
       return;
@@ -76,7 +79,7 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, respond) => {
   }
 
   if (isQueueMessage(message)) {
-    if (host !== 'www.emag.ro' || !sender.url?.includes('/pd/')) {
+    if (sender.id !== chrome.runtime.id || !sender.url?.startsWith('https://') || !productIdFromUrl(sender.url)) {
       respond({ ok: false, error: '图搜任务只能从 eMAG 商品页创建。' });
       return;
     }

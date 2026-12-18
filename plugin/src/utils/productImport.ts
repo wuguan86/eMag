@@ -2,6 +2,7 @@ import type { GpsrLabelDraft, ProductNameSource, ProductSnapshot } from '../type
 import { match1688Material } from './gpsrMaterials';
 import { containsChinese } from './productNameSource';
 import { read1688Offer } from './read1688Offer';
+import { emagMarketFromUrl } from './emagMarket';
 
 type Imported1688Fields = {
   material: GpsrLabelDraft['material'];
@@ -9,16 +10,16 @@ type Imported1688Fields = {
   productSize: string;
 };
 
-const supportedHosts = new Set(['www.emag.ro', 'detail.1688.com', 'www.1688.com']);
+const hosts1688 = new Set(['detail.1688.com', 'www.1688.com']);
 
 function titleFromPage(): string {
   return document.querySelector('h1')?.textContent?.trim() || document.title.trim();
 }
 
 function importedName(text: string, url: string): ProductNameSource {
-  let isEmag = false;
-  try { isEmag = new URL(url).hostname === 'www.emag.ro'; } catch { /* 无有效来源地址时由用户确认语言。 */ }
-  return { text, language: containsChinese(text) ? 'zh-CN' : isEmag ? 'ro' : '' };
+  const market = emagMarketFromUrl(url);
+  const language = market ? ({ RO: 'ro', BG: 'bg', HU: 'hu' } as const)[market] : '';
+  return { text, language: containsChinese(text) ? 'zh-CN' : language };
 }
 
 export async function readCurrentProduct(product: ProductSnapshot | null): Promise<{
@@ -34,8 +35,8 @@ export async function readCurrentProduct(product: ProductSnapshot | null): Promi
   let page: URL;
   try { page = new URL(tab.url); }
   catch { throw new Error('请在 eMAG 或 1688 商品页打开插件后导入。'); }
-  const isEmag = page.hostname === 'www.emag.ro';
-  if (!supportedHosts.has(page.hostname) || (!isEmag && !/^\/offer\/\d+\.html$/.test(page.pathname))) {
+  const isEmag = emagMarketFromUrl(page.href) !== null;
+  if (!isEmag && (!hosts1688.has(page.hostname) || !/^\/offer\/\d+\.html$/.test(page.pathname))) {
     throw new Error('请在 eMAG 或 1688 商品页打开插件后导入。');
   }
 

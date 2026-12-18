@@ -1,13 +1,18 @@
-import type { ProductDataField, ProductField, ProductSnapshot } from '../types';
+import type { ProductDataField, ProductSnapshot } from '../types';
 import { findProductNodes, productSelectors } from '../utils/selectors';
 import { metadataNodes } from '../utils/productMetadata';
+import { readProductVoucher } from '../utils/productVoucher';
+import { missingProductFields, requiredProductFields } from '../utils/productStatus';
 
-const requiredFields: ProductField[] = ['title', 'imageUrl', 'priceRon', 'sellerName', 'otherOfferCount'];
-const fields: ProductDataField[] = [...requiredFields, 'brandName', 'breadcrumbs', 'lowestOtherOfferRon'];
+const fields: ProductDataField[] = [...requiredProductFields, 'brandName', 'breadcrumbs', 'lowestOtherOfferRon', 'voucher'];
 const selectorNames = { title: 'title', imageUrl: 'image', priceRon: 'price', sellerName: 'seller', otherOfferCount: 'offers' } as const;
 interface Evidence { value: unknown; nodes: Node[] }
 
 function captureEvidence(document: Document, product: ProductSnapshot, field: ProductDataField): Evidence {
+  if (field === 'voucher') {
+    const voucher = product.voucher ? readProductVoucher(document, product.url) : null;
+    return { value: voucher ? JSON.stringify(voucher.value) : null, nodes: voucher ? [voucher.node, ...voucher.node.childNodes] : [] };
+  }
   const elements = field === 'brandName' || field === 'breadcrumbs' || field === 'lowestOtherOfferRon'
     ? metadataNodes(document, product.url, field)
     : findProductNodes(document, productSelectors[selectorNames[field]], product.url, field === 'otherOfferCount', field === 'imageUrl').slice(0, 1);
@@ -38,7 +43,7 @@ export class ProductFreshness {
       if (stale) { Object.assign(result, { [field]: null }); delete result.sources[field]; }
       else this.pending.delete(field);
     }
-    result.missingFields = requiredFields.filter((field) => result[field] === null);
+    result.missingFields = missingProductFields(result);
     result.isEmagSeller = result.sellerName === null ? null : product.isEmagSeller;
     return result;
   }

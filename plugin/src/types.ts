@@ -2,7 +2,13 @@ import type { materialOptions } from './utils/gpsrMaterials';
 
 export type ProductField = 'title' | 'imageUrl' | 'priceRon' | 'sellerName' | 'otherOfferCount';
 export type ProductMetadataField = 'brandName' | 'breadcrumbs' | 'lowestOtherOfferRon';
-export type ProductDataField = ProductField | ProductMetadataField;
+export type ProductDataField = ProductField | ProductMetadataField | 'voucher';
+
+export interface ProductVoucher {
+  label: string;
+  discountedPriceRon?: number;
+  discount: { kind: 'percent' | 'fixed'; amount: number; minimumRon?: number; aboveMinimum?: boolean } | null;
+}
 
 export interface ProductSnapshot {
   productId: string;
@@ -16,6 +22,7 @@ export interface ProductSnapshot {
   brandName: string | null;
   breadcrumbs: string[] | null;
   lowestOtherOfferRon: number | null;
+  voucher?: ProductVoucher | null;
   sources: Partial<Record<ProductDataField, string>>;
   missingFields: ProductField[];
   capturedAt: number;
@@ -35,6 +42,8 @@ export interface ProfitSettings {
   settlementLossRate: number;
   smallOrderThresholdRon: number;
   includeSmallOrderFee: boolean;
+  fbmClearanceFeeRon?: number;
+  returnLossRate?: number;
 }
 
 export interface ProfitInput extends ProfitSettings {
@@ -44,12 +53,18 @@ export interface ProfitInput extends ProfitSettings {
 
 export interface ProfitResult {
   netProfitRmb: number;
+  netProfitRon: number;
   marginPercent: number;
+  grossMarginPercent: number;
+  roiPercent: number | null;
+  breakEvenPriceRon: number | null;
   shippingRmb: number;
   vatRon: number;
   commissionRon: number;
   smallOrderFeeRate: number;
   localFeeRon: number;
+  clearanceFeeRon: number;
+  returnLossRmb: number;
   settlementLossRmb: number;
   netRemittanceRmb: number;
   status: 'high' | 'low' | 'loss';

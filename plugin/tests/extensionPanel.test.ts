@@ -29,6 +29,10 @@ describe('工具栏侧边栏入口', () => {
     expect(setPanelBehavior).toHaveBeenCalledWith({ openPanelOnActionClick: false });
     actionClickHandler?.({ id: 7, url: 'https://www.emag.ro/test/pd/ABC123/' });
     expect(sendMessage).toHaveBeenCalledWith(7, { type: 'OPEN_TOOLKIT_DRAWER' });
+    actionClickHandler?.({ id: 9, url: 'https://www.emag.bg/test/pd/ABC123/' });
+    expect(sendMessage).toHaveBeenCalledWith(9, { type: 'OPEN_TOOLKIT_DRAWER' });
+    actionClickHandler?.({ id: 10, url: 'https://www.emag.hu/test/pd/ABC123/' });
+    expect(sendMessage).toHaveBeenCalledWith(10, { type: 'OPEN_TOOLKIT_DRAWER' });
     actionClickHandler?.({ id: 8, url: 'https://example.com/' });
     expect(openPanel).toHaveBeenCalledWith({ tabId: 8 });
   });

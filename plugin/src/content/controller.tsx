@@ -57,7 +57,7 @@ export function startProductObserver(stylesheet: string) {
     if (records.some((record) => record.target !== document.documentElement || [...record.addedNodes].some((node) => node !== host))) schedule();
   });
   observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true,
-    attributeFilter: ['src', 'srcset', 'data-src', 'data-srcset', 'data-zoom-image', 'data-large-image', 'data-original', 'href', 'content', 'data-price', 'data-current-price', 'alt', 'data-brand-name', 'hidden', 'aria-hidden'] });
+    attributeFilter: ['src', 'srcset', 'data-src', 'data-srcset', 'data-zoom-image', 'data-large-image', 'data-original', 'href', 'content', 'data-price', 'data-current-price', 'alt', 'data-brand-name', 'data-voucher-label', 'data-promotion-label', 'hidden', 'aria-hidden'] });
   const interval = setInterval(() => { if (!document.hidden && location.href !== lastUrl) parseCurrent(); }, 1000);
   window.addEventListener('popstate', parseCurrent);
   window.addEventListener('pageshow', parseCurrent);

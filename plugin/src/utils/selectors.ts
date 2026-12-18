@@ -1,4 +1,6 @@
 // 将站点选择器集中管理，页面结构变化时只需调整这一处。
+import { emagMarketFromUrl } from './emagMarket';
+
 export const productGallerySelector = '.product-pictures-gallery, #product-gallery, .product-gallery';
 export const mainImageSelector = '#main-image, [data-main-image], [data-product-image], img[itemprop="image"], #product-gallery [data-ph-id="image-0"] img';
 
@@ -35,7 +37,8 @@ export function findProductNodes(document: Document, selectors: readonly string[
     const identityUrl = scope?.getAttribute('itemid') ?? identity?.getAttribute('href') ?? identity?.getAttribute('content');
     if (!identityUrl) return true;
     try {
-      return productIdFromUrl(new URL(identityUrl, url).href) === productIdFromUrl(url);
+      const candidateUrl = new URL(identityUrl, url).href;
+      return emagMarketFromUrl(candidateUrl) === emagMarketFromUrl(url) && productIdFromUrl(candidateUrl) === productIdFromUrl(url);
     } catch { return false; }
   }));
 }

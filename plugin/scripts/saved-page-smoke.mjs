@@ -85,6 +85,43 @@ try {
   assert.equal(await searchPage.locator('#upload-count').textContent(), '(1/6)');
   assert.equal(await searchPage.locator('#plus-error').textContent(), '');
   await searchPage.close();
+  const salePrice = page.getByLabel('销售价', { exact: true });
+  await salePrice.fill('170');
+  await salePrice.press('Enter');
+  await page.evaluate(() => { document.querySelector('.vcr-voucher-placeholder').textContent = 'Voucher -15% Extra'; });
+  await page.locator('.voucher-promotion').getByText('促销券 -15%', { exact: true }).waitFor();
+  assert.equal(await salePrice.inputValue(), '170', '解析促销券时不应覆盖手填价');
+  await page.getByRole('button', { name: '按券后价试算' }).click();
+  assert.equal(await salePrice.inputValue(), '135.99');
+  await page.evaluate(() => {
+    const voucher = document.querySelector('.vcr-voucher-placeholder');
+    voucher.setAttribute('data-voucher-label', 'Voucher -15% Extra');
+    voucher.innerHTML = '<span>134,99 Lei cu voucher</span><p>XMAS Deals Cumpara de peste 100 Lei din campanie</p><button>Salveaza voucher</button>';
+  });
+  const promotion = page.locator('.voucher-promotion');
+  await promotion.getByText('促销券 -15% · 满 100 RON 可用', { exact: true }).waitFor();
+  await promotion.getByText('页面券后价 134.99 RON', { exact: true }).waitFor();
+  assert.doesNotMatch(await promotion.innerText(), /Salveaza|Cumpara|cu voucher/i);
+  const originalPromotion = await promotion.getByRole('img', { name: '促销券原文' }).getAttribute('title');
+  assert.match(originalPromotion, /134,99 Lei cu voucher.*Cumpara/);
+  assert.doesNotMatch(originalPromotion, /Salveaza/i);
+  assert.equal(await salePrice.inputValue(), '135.99', '读取明确券后价后仍需用户点击填入');
+  await page.getByRole('button', { name: '按券后价试算' }).click();
+  assert.equal(await salePrice.inputValue(), '134.99');
+  const procurement = page.getByLabel('采购成本', { exact: true });
+  await procurement.fill('30');
+  await procurement.press('Enter');
+  const returnLoss = page.getByLabel('退货损耗率', { exact: true });
+  await returnLoss.fill('5');
+  await returnLoss.press('Enter');
+  const beforeReturnLoss = await page.locator('.result-value').innerText();
+  await returnLoss.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+  await returnLoss.fill('15');
+  await returnLoss.press('Enter');
+  assert.notEqual(await page.locator('.result-value').innerText(), beforeReturnLoss);
+  const cardOffset = await page.locator('.profit-sticky').evaluate((element) =>
+    element.getBoundingClientRect().top - element.closest('.workspace').getBoundingClientRect().top);
+  assert.ok(Math.abs(cardOffset) <= 1, `滚动编辑成本时，结果卡应紧贴侧栏顶部，实际偏移 ${cardOffset}px`);
   const initialWarnings = [...warnings];
   assert.deepEqual(initialWarnings, [], '完整商品数据不应继续告警');
   // 模拟站内换品：旧脚本仍在时计数须清空；新商品身份就绪后可接受相同零值。

@@ -1,4 +1,5 @@
 import { parseRonPrice } from './price';
+import { emagMarketFromUrl } from './emagMarket';
 
 type JsonRecord = Record<string, unknown>;
 
@@ -12,9 +13,9 @@ function hasType(value: JsonRecord, name: string): boolean {
 }
 
 export function productIdFromUrl(url: string): string | null {
+  if (!emagMarketFromUrl(url)) return null;
   try {
     const parsed = new URL(url);
-    if (!/^https?:$/.test(parsed.protocol) || !/^(?:www\.)?emag\.ro$/i.test(parsed.hostname)) return null;
     return /^\/(?!search\/)(?:[^/]+)\/pd\/([a-z\d]+)\/?$/i.exec(parsed.pathname)?.[1] ?? null;
   } catch { return null; }
 }
@@ -24,14 +25,19 @@ function matchesProduct(value: JsonRecord, url: string): boolean {
   if (!currentId) return false;
   if (typeof value.url === 'string') {
     try {
-      if (productIdFromUrl(new URL(value.url, url).href)?.toUpperCase() !== currentId.toUpperCase()) return false;
+      const candidateUrl = new URL(value.url, url).href;
+      if (emagMarketFromUrl(candidateUrl) !== emagMarketFromUrl(url) ||
+        productIdFromUrl(candidateUrl)?.toUpperCase() !== currentId.toUpperCase()) return false;
     } catch { return false; }
   }
   const identifiers = [value.url, value['@id'], value.mainEntityOfPage].flatMap((candidate) =>
     record(candidate) ? [candidate['@id'], candidate.url] : [candidate]);
   const urls = identifiers.filter((candidate): candidate is string => typeof candidate === 'string');
   const productUrls = urls.map((candidate) => {
-    try { return productIdFromUrl(new URL(candidate, url).href); } catch { return null; }
+    try {
+      const candidateUrl = new URL(candidate, url).href;
+      return emagMarketFromUrl(candidateUrl) === emagMarketFromUrl(url) ? productIdFromUrl(candidateUrl) : null;
+    } catch { return null; }
   }).filter((candidate): candidate is string => candidate !== null);
   if (productUrls.length) return productUrls.every((id) => id.toUpperCase() === currentId.toUpperCase());
   return [value.sku, value.productID].some((identifier) =>

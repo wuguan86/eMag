@@ -2,9 +2,18 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ProfitCalculator } from '../src/components/ProfitCalculator';
 import type { ProductSnapshot } from '../src/types';
+import { parseProduct } from '../src/utils/productParser';
+import { parseVoucherLabel } from '../src/utils/voucher';
 
 const product: ProductSnapshot = { productId: 'FORMTEST', url: 'https://www.emag.ro/test/pd/FORMTEST/', title: '测试商品', imageUrl: null, priceRon: 129.99, sellerName: '商户', isEmagSeller: false, otherOfferCount: null, brandName: null, breadcrumbs: null, lowestOtherOfferRon: null, sources: {}, missingFields: ['imageUrl', 'otherOfferCount'], capturedAt: 0 };
 afterEach(cleanup);
+
+function commitNumber(label: string, value: string) {
+  const input = screen.getByLabelText(label);
+  fireEvent.focus(input);
+  fireEvent.change(input, { target: { value } });
+  fireEvent.blur(input);
+}
 
 describe('利润面板提交与校验', () => {
   it('采购成本只在失焦时提交，无效成本不能通过切换运费绕过', () => {
@@ -54,5 +63,92 @@ describe('利润面板提交与校验', () => {
     fireEvent.click(screen.getByRole('button', { name: /最低报价: 99.90 RON/ }));
     expect((screen.getByLabelText('销售价') as HTMLInputElement).value).toBe('99.9');
     expect(screen.getByLabelText('销售价').getAttribute('aria-invalid')).toBe('false');
+  });
+
+  it.each([['bg', 'BG', '20'], ['hu', 'HU', '27']] as const)('在 .%s 使用对应 VAT 默认值，销售价仍以 RON 输入', (domain, market, rate) => {
+    render(<ProfitCalculator product={{ ...product, productId: market, url: `https://www.emag.${domain}/test/pd/${market}/`, priceRon: null }}/>);
+    expect((screen.getByLabelText('VAT 参考站点') as HTMLSelectElement).value).toBe(market);
+    expect((screen.getByLabelText('VAT 税率') as HTMLInputElement).value).toBe(rate);
+    expect((screen.getByLabelText('销售价') as HTMLInputElement).value).toBe('');
+  });
+
+  it('异步加载 Voucher 时保留手填价，点击才应用且不会重复折扣', () => {
+    const current = { ...product, productId: 'VOUCHERTEST', priceRon: 200 };
+    const view = render(<ProfitCalculator product={current}/>);
+    commitNumber('销售价', '165');
+    view.rerender(<ProfitCalculator product={{
+      ...current, voucher: { label: 'Voucher -15% Extra', discount: { kind: 'percent', amount: 15 } },
+    }}/>);
+    expect((screen.getByLabelText('销售价') as HTMLInputElement).value).toBe('165');
+    const apply = screen.getByRole('button', { name: '按券后价试算' });
+    fireEvent.click(apply);
+    expect((screen.getByLabelText('销售价') as HTMLInputElement).value).toBe('170');
+    fireEvent.click(apply);
+    expect((screen.getByLabelText('销售价') as HTMLInputElement).value).toBe('170');
+  });
+
+  it.each([
+    ['1.439,02 Lei cu voucher', '存在促销券', '页面券后价'],
+    ['Voucher -15% Extra', '促销券 -15%', '预估券后价'],
+  ])('点击 %s 的快捷试算填入 1439.02 RON', (label, summary, priceLabel) => {
+    render(<ProfitCalculator product={{ ...product, priceRon: 1692.96, voucher: parseVoucherLabel(label) }}/>);
+    expect((screen.getByLabelText('销售价') as HTMLInputElement).value).toBe('1692.96');
+    expect(screen.getByText(summary)).toBeTruthy();
+    expect(screen.getByText(`${priceLabel} 1439.02 RON`)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '按券后价试算' }));
+    expect((screen.getByLabelText('销售价') as HTMLInputElement).value).toBe('1439.02');
+  });
+
+  it('促销提示只显示中文摘要和券后价，滤掉活动原文和按钮文案', () => {
+    const document = new DOMParser().parseFromString(
+      '<h1>测试商品</h1><p class="product-new-price">1.692,96 Lei</p>' +
+      '<div class="vcr-voucher-placeholder"><strong>Voucher -15% Extra</strong>' +
+      '<span>1.439<sup>,02</sup> Lei cu voucher</span><p>XMAS Deals Cumpara de peste 100 Lei din campanie</p>' +
+      '<button>Salveaza voucher</button><a href="#save">Salvează voucherul</a></div>', 'text/html',
+    );
+    const { container } = render(<ProfitCalculator product={parseProduct(document, product.url)}/>);
+    expect(container.querySelector('.voucher-promotion')?.textContent).toBe('促销券 -15% · 满 100 RON 可用?页面券后价 1439.02 RON按券后价试算');
+    const original = screen.getByRole('img', { name: '促销券原文' }).getAttribute('title');
+    expect(original).toContain('1.439,02 Lei cu voucher XMAS Deals Cumpara de peste 100 Lei din campanie');
+    expect(original).not.toMatch(/Salveaz[ăa]/i);
+    expect((screen.getByLabelText('销售价') as HTMLInputElement).value).toBe('1692.96');
+    fireEvent.click(screen.getByRole('button', { name: '按券后价试算' }));
+    expect((screen.getByLabelText('销售价') as HTMLInputElement).value).toBe('1439.02');
+  });
+
+  it('固定单件运费下也可用现有重量检测 Easybox，切换到重量运费后保留重量', () => {
+    const { container } = render(<ProfitCalculator product={{ ...product, productId: 'EASYBOXTEST' }}/>);
+    fireEvent.change(screen.getByLabelText('头程计费'), { target: { value: 'fixed' } });
+    commitNumber('采购成本', '30');
+    const profit = container.querySelector('.profit-result .result-value')!.textContent;
+    commitNumber('长', '10');
+    commitNumber('宽', '47');
+    commitNumber('高', '44');
+    commitNumber('单件重量', '20');
+    expect(screen.getByText(/可进 Easybox（小格）/)).toBeTruthy();
+    expect(container.querySelector('.profit-result .result-value')!.textContent).toBe(profit);
+    fireEvent.change(screen.getByLabelText('头程计费'), { target: { value: 'weight' } });
+    expect((screen.getByLabelText('单件重量') as HTMLInputElement).value).toBe('20');
+    commitNumber('单件重量', '20.01');
+    expect(screen.getByText(/超出 Easybox 最大规格或限重/)).toBeTruthy();
+  });
+
+  it('保留两种履约模式费用，提交退货损耗和 FBM 清关费后更新结果', () => {
+    const { container } = render(<ProfitCalculator product={{ ...product, productId: 'FBMTEST' }}/>);
+    fireEvent.change(screen.getByLabelText('头程计费'), { target: { value: 'fixed' } });
+    fireEvent.change(screen.getByLabelText('履约模式'), { target: { value: 'fbm' } });
+    commitNumber('采购成本', '30');
+    expect((screen.getByLabelText('退货损耗率') as HTMLInputElement).value).toBe('5');
+    const profit = () => container.querySelector('.profit-result .result-value')?.textContent;
+    const before = profit();
+    commitNumber('退货损耗率', '10');
+    expect(profit()).not.toBe(before);
+    const beforeClearance = profit();
+    commitNumber('跨境小包清关/处理费', '25');
+    expect(profit()).not.toBe(beforeClearance);
+    fireEvent.change(screen.getByLabelText('履约模式'), { target: { value: 'fbe' } });
+    expect(screen.queryByLabelText('跨境小包清关/处理费')).toBeNull();
+    fireEvent.change(screen.getByLabelText('履约模式'), { target: { value: 'fbm' } });
+    expect((screen.getByLabelText('跨境小包清关/处理费') as HTMLInputElement).value).toBe('25');
   });
 });

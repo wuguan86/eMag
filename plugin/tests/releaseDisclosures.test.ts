@@ -18,7 +18,7 @@ describe('随包隐私说明', () => {
     expect(html).toContain('30 个自然日');
     expect(html).toContain('href="THIRD_PARTY_NOTICES.html">查看第三方许可与资产来源</a>');
     expect([...html.matchAll(/<tr><td>([^<]+)/g)].map((match) => match[1])).toEqual([
-      'storage', 'activeTab / scripting', 'sidePanel', 'www.emag.ro', 'air.1688.com / detail.1688.com', '云端品名与翻译服务站点',
+      'storage', 'activeTab / scripting', 'sidePanel', 'emag.ro、emag.bg、emag.hu 及其 www 入口', 'air.1688.com / detail.1688.com', '云端品名与翻译服务站点',
     ]);
   });
 

@@ -29,6 +29,40 @@ describe('当前商品解析', () => {
     expect(isProductUrl('javascript:alert(1)')).toBe(false);
   });
 
+  it.each(['https://www.emag.bg', 'https://emag.hu'])('支持 %s 商品页并避免把本币当作 RON', (origin) => {
+    const url = `${origin}/product/pd/ABC123/`;
+    const document = new DOMParser().parseFromString('<h1 class="page-title">当前商品</h1>' +
+      '<p class="product-new-price" data-current-price="100">100</p><div id="other-offers">Alte 2 oferte</div>', 'text/html');
+    expect(isProductUrl(url)).toBe(true);
+    const product = parseProduct(document, url);
+    expect(product).toMatchObject({ productId: 'ABC123', title: '当前商品', priceRon: null, lowestOtherOfferRon: null });
+    expect(product.missingFields).not.toContain('priceRon');
+  });
+
+  it('读取购买框优惠券并忽略隐藏、推荐及其他报价中的优惠标签', () => {
+    const unrelated = '<section class="recommendations"><span data-voucher-label="Voucher -99% Extra"></span></section>' +
+      '<div id="other-offers"><span class="product-voucher">Voucher -50%</span></div>' +
+      '<div hidden class="product-voucher">Voucher -30%</div>' +
+      '<button data-voucher-label="Salveaza voucher">Salveaza voucher</button>';
+    expect(parseMarkup(unrelated).voucher).toBeNull();
+    const product = parseMarkup(unrelated + '<div class="product-highlight"><p class="product-new-price">100 Lei</p>' +
+      '<span>Voucher <strong>-15%</strong> Extra</span></div>');
+    expect(product.priceRon).toBe(100);
+    expect(product.voucher).toEqual({ label: 'Voucher -15% Extra', discount: { kind: 'percent', amount: 15 } });
+    expect(product.sources.voucher).toBe('dom:voucher');
+    expect(parseMarkup('<div class="vcr-voucher-placeholder">-25 Lei</div>').voucher?.discount).toEqual({ kind: 'fixed', amount: 25 });
+  });
+
+  it.each([
+    '<span data-voucher-label="Voucher -15% Extra"></span><span>1.439,02 Lei cu voucher</span>',
+    '<div data-voucher-label="Voucher -15% Extra">1.439<sup>,02</sup> <span>Lei cu voucher</span></div>',
+  ])('从购买框优先读取明确的券后价 %s', (offer) => {
+    const product = parseMarkup('<section class="recommendations"><span class="product-voucher">100 Lei cu voucher</span></section>' +
+      `<div class="product-highlight"><p class="product-new-price">1.692,96 Lei</p>${offer}</div>`);
+    expect(product.priceRon).toBe(1692.96);
+    expect(product.voucher).toMatchObject({ discountedPriceRon: 1439.02, discount: { kind: 'percent', amount: 15 } });
+  });
+
   it('读取当前商品 DOM、上标小数、销售方和其他报价数量', () => {
     const product = parseMarkup(`<h1 class="page-title"> Aspirator performant </h1>
       <div class="product-highlight"><p class="product-new-price">1.234<sup>56</sup> Lei</p></div>

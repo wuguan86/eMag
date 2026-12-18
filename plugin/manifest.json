@@ -37,7 +37,12 @@
   "content_scripts": [
     {
       "matches": [
-        "https://www.emag.ro/*"
+        "https://www.emag.ro/*",
+        "https://emag.ro/*",
+        "https://www.emag.bg/*",
+        "https://emag.bg/*",
+        "https://www.emag.hu/*",
+        "https://emag.hu/*"
       ],
       "js": [
         "src/content/index.tsx"

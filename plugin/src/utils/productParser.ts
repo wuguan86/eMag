@@ -1,8 +1,11 @@
-import type { ProductDataField, ProductField, ProductSnapshot } from '../types';
+import type { ProductDataField, ProductSnapshot } from '../types';
 import { parseElementPrice } from './price';
+import { emagMarketFromUrl } from './emagMarket';
 import { readProductMetadata } from './productMetadata';
 import { resolveProductImage } from './productImage';
+import { missingProductFields } from './productStatus';
 import { readPageOtherOfferCount } from './pageState';
+import { readProductVoucher } from './productVoucher';
 import { findProductNodes, productSelectors } from './selectors';
 import { currentStructuredOffer, findStructuredProduct, productIdFromUrl, structuredImage, structuredPrice, structuredSeller } from './structuredProduct';
 
@@ -50,7 +53,9 @@ export function parseProduct(document: Document, url: string): ProductSnapshot {
   const product: ProductSnapshot = { productId: productIdFromUrl(url) ?? '', url,
     title: null, imageUrl: null, priceRon: null, sellerName: null, isEmagSeller: null,
     otherOfferCount: null, brandName: null, breadcrumbs: null, lowestOtherOfferRon: null,
-    sources: {}, missingFields: [], capturedAt: Date.now() };
+    voucher: null, sources: {}, missingFields: [], capturedAt: Date.now() };
+  // 试算仍统一使用 RON，外站页面的本币价格需由卖家换算后填写。
+  const ronMarket = emagMarketFromUrl(url) === 'RO';
   const setField = <Field extends ProductDataField>(field: Field, value: ProductSnapshot[Field], source: string) => {
     if (product[field] === null && value !== null) {
       product[field] = value;
@@ -61,8 +66,10 @@ export function parseProduct(document: Document, url: string): ProductSnapshot {
   for (const node of findProductNodes(document, productSelectors.title, url)) {
     setField('title', cleanText(node.textContent), 'dom:title');
   }
-  for (const node of findProductNodes(document, productSelectors.price, url)) {
-    setField('priceRon', parseElementPrice(node), 'dom:price');
+  if (ronMarket) {
+    for (const node of findProductNodes(document, productSelectors.price, url)) {
+      setField('priceRon', parseElementPrice(node), 'dom:price');
+    }
   }
   for (const node of findProductNodes(document, productSelectors.seller, url)) {
     setField('sellerName', domSeller(node), 'dom:seller');
@@ -74,7 +81,9 @@ export function parseProduct(document: Document, url: string): ProductSnapshot {
   const metadata = readProductMetadata(document, url);
   setField('brandName', metadata.brandName, 'dom:brand');
   setField('breadcrumbs', metadata.breadcrumbs, 'dom:breadcrumbs');
-  setField('lowestOtherOfferRon', metadata.lowestOtherOfferRon, 'dom:other-offers-price');
+  if (ronMarket) setField('lowestOtherOfferRon', metadata.lowestOtherOfferRon, 'dom:other-offers-price');
+  const voucher = readProductVoucher(document, url);
+  if (voucher) setField('voucher', voucher.value, 'dom:voucher');
 
   const structured = findStructuredProduct(document, url);
   const image = resolveProductImage(document, url, structured ? structuredImage(structured) : null);
@@ -85,7 +94,7 @@ export function parseProduct(document: Document, url: string): ProductSnapshot {
     setField('brandName', cleanText(brandName), 'jsonld:brand');
     const offer = currentStructuredOffer(structured, url);
     setField('title', typeof structured.name === 'string' ? cleanText(structured.name) : null, 'jsonld:name');
-    const offerPrice = structuredPrice(offer);
+    const offerPrice = ronMarket ? structuredPrice(offer) : null;
     const offerSeller = structuredSeller(offer);
     // 结构化报价必须与已读取的购买框一致，避免拼接现价与旧销售方。
     const consistent = (product.priceRon === null || product.priceRon === offerPrice)
@@ -96,7 +105,6 @@ export function parseProduct(document: Document, url: string): ProductSnapshot {
     }
   }
   product.isEmagSeller = product.sellerName === null ? null : /^emag$/i.test(product.sellerName.trim());
-  const fields: ProductField[] = ['title', 'imageUrl', 'priceRon', 'sellerName', 'otherOfferCount'];
-  product.missingFields = fields.filter((field) => product[field] === null);
+  product.missingFields = missingProductFields(product);
   return product;
 }
