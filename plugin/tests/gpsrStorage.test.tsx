@@ -7,7 +7,7 @@ beforeEach(() => { vi.resetModules(); localStorage.clear(); vi.unstubAllGlobals(
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('GPSR 标签本地草稿', () => {
-  it('首次读取时迁移旧品名、型号、批次和可复用图标', async () => {
+  it('迁移旧品名、型号、批次并使用 GPSR 合规标志默认值', async () => {
     localStorage.setItem('emag:v1:profile.productName', stored('蓝牙耳机'));
     localStorage.setItem('emag:v1:profile.model', stored('B003'));
     localStorage.setItem('emag:v1:profile.batch', stored('LOT-OLD'));
@@ -19,7 +19,8 @@ describe('GPSR 标签本地草稿', () => {
     expect(view.result.current.draft.productName.zh).toBe('蓝牙耳机');
     expect(view.result.current.draft.model).toBe('B003');
     expect(view.result.current.draft.batch).toBe('LOT-OLD');
-    expect(view.result.current.draft.icons).toEqual(['ce', 'weee']);
+    expect(view.result.current.draft.icons).toEqual([]);
+    expect(view.result.current.draft.warningId).toBe('choking');
     expect(view.result.current.draft.labelSize).toBe('70x80');
   });
 

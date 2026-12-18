@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
-import type { ComplianceIcon, GpsrLabelDraft, LocalizedText, ProductNameSource } from '../types';
+import type { GpsrLabelDraft, LocalizedText, ProductNameSource } from '../types';
 import { getLocalCell } from './localStore';
 import { isString, useLocalValue } from './hooks';
-import { createDefaultGpsrLabelDraft, isGpsrLabelDraft } from '../utils/gpsrLabel';
+import { createDefaultGpsrLabelDraft, gpsrLabelLanguages, isGpsrLabelDraft } from '../utils/gpsrLabel';
 import { namesFromSource, normalizeProductNameSource } from '../utils/productNameSource';
 import { readLabelName, translationKeys } from '../utils/gpsrNameProtocol';
 
@@ -23,9 +23,7 @@ export function useGpsrLabelDraft() {
   const [legacyModel, , modelLoading] = useLocalValue('profile.model', '', isString);
   const [legacyBatch, , batchLoading] = useLocalValue('profile.batch', '', isString);
   const [legacySize, , sizeLoading] = useLocalValue('profile.labelSize', '70x40', (value): value is string => typeof value === 'string');
-  const [legacyIcons, , iconsLoading] = useLocalValue<ComplianceIcon[]>('profile.icons', [], (value): value is ComplianceIcon[] =>
-    Array.isArray(value) && value.every((icon) => ['ce', 'weee', 'age', 'triman', 'pap20'].includes(icon)));
-  const legacyLoading = nameLoading || modelLoading || batchLoading || sizeLoading || iconsLoading;
+  const legacyLoading = nameLoading || modelLoading || batchLoading || sizeLoading;
 
   useEffect(() => {
     const current = cell.getSnapshot();
@@ -36,10 +34,9 @@ export function useGpsrLabelDraft() {
       model: legacyModel,
       batch: legacyBatch || current.value.batch,
       labelSize: legacySize === '100x100' ? '100x100' : '70x80',
-      icons: legacyIcons.filter((icon): icon is Exclude<ComplianceIcon, 'pap20'> => icon !== 'pap20'),
     };
     cell.set(migrated);
-  }, [cell, snapshot.loading, snapshot.present, snapshot.readFailed, snapshot.value, legacyLoading, legacyName, legacyModel, legacyBatch, legacySize, legacyIcons]);
+  }, [cell, snapshot.loading, snapshot.present, snapshot.readFailed, snapshot.value, legacyLoading, legacyName, legacyModel, legacyBatch, legacySize]);
 
   const currentDraft = () => normalizeProductNameSource(cell.getSnapshot().value);
   const setDraft = (draft: GpsrLabelDraft) => cell.set({ ...normalizeProductNameSource(draft), productNameRevision: crypto.randomUUID() });
@@ -49,6 +46,17 @@ export function useGpsrLabelDraft() {
   const setProductNameSource = (source: ProductNameSource, refined = '') => {
     // 原文、语言、短品名和对应译文一次写入，避免窗口读到混用的品名。
     const next = updateNameSource(currentDraft(), source, refined);
+    cell.set(next);
+    return next;
+  };
+  const applyProductImport = (expected: GpsrLabelDraft, source: ProductNameSource, material?: GpsrLabelDraft['material']) => {
+    const current = currentDraft();
+    const next = updateNameSource(current, source, '');
+    // 同步导入新商品的材质，并保留读取期间用户手动更新的选项。
+    if (material !== undefined && current.material === expected.material && (current.material !== 'custom'
+      || gpsrLabelLanguages.every((language) => current.customMaterial?.[language] === expected.customMaterial?.[language]))) {
+      next.material = material;
+    }
     cell.set(next);
     return next;
   };
@@ -75,5 +83,5 @@ export function useGpsrLabelDraft() {
     return true;
   };
   return { draft, loading: snapshot.loading || legacyLoading, currentDraft, isCurrentName,
-    setDraft, setField, setProductName, setProductNameSource, setRefinedName, applyTranslations };
+    setDraft, setField, setProductName, setProductNameSource, setRefinedName, applyTranslations, applyProductImport };
 }

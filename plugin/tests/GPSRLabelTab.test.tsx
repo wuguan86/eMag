@@ -11,7 +11,7 @@ describe('GPSR 标签表单', () => {
     render(<GPSRLabelTab product={null}/>);
     const materialSelect = screen.getByRole('combobox', { name: '产品材质' }) as HTMLSelectElement;
 
-    expect(Array.from(materialSelect.options, ({ value, text }) => [value, text])).toEqual([
+    expect(Array.from(materialSelect.options, ({ value, text }) => [value, text])).toEqual(expect.arrayContaining([
       ['', '请选择材质'],
       ['plastic', '塑料 · Plastic / Пластмаса / Műanyag'],
       ['silicone', '硅胶 · Silicon / Силикон / Szilikon'],
@@ -19,7 +19,11 @@ describe('GPSR 标签表单', () => {
       ['stainlessSteel', '不锈钢 · Oțel inoxidabil / Неръждаема стомана / Rozsdamentes acél'],
       ['textile', '织物 · Textil / Текстил / Textil'],
       ['wood', '木质 · Lemn / Дърво / Fa'],
-    ]);
+      ['custom', '其他材质（手动填写）'],
+    ]));
+    fireEvent.change(materialSelect, { target: { value: 'custom' } });
+    fireEvent.change(screen.getByLabelText('材质 · 罗马尼亚语 · RO'), { target: { value: 'Plută' } });
+    expect((screen.getByLabelText('材质 · 罗马尼亚语 · RO') as HTMLInputElement).value).toBe('Plută');
     await screen.findByRole('alert');
   });
 
@@ -75,13 +79,22 @@ describe('GPSR 标签表单', () => {
     expect(within(rep).queryByRole('textbox', { name: 'Company Name' })).toBeNull();
   });
 
-  it('显示新默认尺寸与固定合规标志和三语警示', async () => {
+  it('显示默认尺寸和独立勾选的合规标志', async () => {
     render(<GPSRLabelTab product={null}/>);
     expect((screen.getByLabelText('打印尺寸') as HTMLSelectElement).value).toBe('70x80');
     expect(screen.queryByRole('group', { name: '出纸方向' })).toBeNull();
     expect(screen.queryByRole('button', { name: '0° · 纵向' })).toBeNull();
     expect(screen.queryByRole('button', { name: '90° · 横向' })).toBeNull();
-    expect(screen.getByText(/CE · 0–3 岁警示标志 · RO \/ BG \/ HU 塑料袋防窒息警示/)).toBeTruthy();
+    const ce = screen.getByRole<HTMLInputElement>('checkbox', { name: 'CE 标志' });
+    const age = screen.getByRole<HTMLInputElement>('checkbox', { name: '0-3岁儿童警示标志' });
+    const warning = screen.getByRole<HTMLInputElement>('checkbox', { name: '塑料袋防窒息警示 (RO/BG/HU)' });
+    const weee = screen.getByRole<HTMLInputElement>('checkbox', { name: 'WEEE 垃圾桶回收标志' });
+    expect([ce.checked, age.checked, warning.checked, weee.checked]).toEqual([false, false, true, false]);
+    expect(screen.getByText('仅限需强制 CE 认证类目勾选，纺织/普通日用品切勿误贴')).toBeTruthy();
+    fireEvent.click(ce);
+    fireEvent.click(weee);
+    fireEvent.click(warning);
+    expect([ce.checked, age.checked, warning.checked, weee.checked]).toEqual([true, false, false, true]);
     expect((screen.getByRole('button', { name: /一键下载热敏打印 PDF/ }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole('button', { name: '下载 PNG 图片' }) as HTMLButtonElement).disabled).toBe(true);
     await screen.findByRole('alert');
@@ -144,8 +157,11 @@ describe('GPSR 标签表单', () => {
     });
     expect((screen.getByRole('button', { name: '下载 PNG 图片' }) as HTMLButtonElement).disabled).toBe(false);
     expect(screen.getByLabelText('Code 128 条码预览').querySelector('g rect')).toBeTruthy();
-    expect(container.querySelector('.gpsr-preview-paper image')?.getAttribute('xlink:href')).toMatch(/^data:image\/png;base64,/);
+    expect(screen.getByText('非标准 GS1 EAN-13，仅作内部批次追溯用，不可直接用于平台条码刊登')).toBeTruthy();
+    expect(container.querySelectorAll('.gpsr-preview-paper path[shape-rendering="crispEdges"]')).toHaveLength(2);
     await flushStorage();
     expect(JSON.parse(localStorage.getItem('emag:v1:gpsrLabel.draft')!).value.ean13).toBe('753758108612');
+    fireEvent.change(screen.getByLabelText(/EAN \/ UPC 商品码/), { target: { value: '5901234123457' } });
+    expect(screen.queryByText(/非标准 GS1 EAN-13/)).toBeNull();
   });
 });

@@ -42,3 +42,24 @@ export function iconSvg(icon: LabelIcon) {
   const paths = (data.paths as readonly VectorPath[]).map((path) => `<path d="${path.d}" fill="${resolveFill(path, icon)}" stroke="${path.stroke}" stroke-width="${path.strokeWidth}" fill-rule="${path.evenOdd ? 'evenodd' : 'nonzero'}"/>`).join('');
   return `<svg x="${icon.x}" y="${icon.y}" width="${icon.width}" height="${icon.height}" viewBox="0 0 ${data.width} ${data.height}">${paths}</svg>`;
 }
+
+export function drawCanvasIcon(context: CanvasRenderingContext2D, icon: LabelIcon) {
+  const data = iconData[icon.id];
+  context.save();
+  context.translate(icon.x, icon.y);
+  context.scale(icon.width / data.width, icon.height / data.height);
+  for (const path of data.paths as readonly VectorPath[]) {
+    const shape = new Path2D(path.d);
+    const fill = resolveFill(path, icon);
+    if (fill !== 'none') {
+      context.fillStyle = fill;
+      context.fill(shape, path.evenOdd ? 'evenodd' : 'nonzero');
+    }
+    if (path.stroke !== 'none' && path.strokeWidth > 0) {
+      context.strokeStyle = icon.monochrome ? '#000' : path.stroke;
+      context.lineWidth = path.strokeWidth;
+      context.stroke(shape);
+    }
+  }
+  context.restore();
+}

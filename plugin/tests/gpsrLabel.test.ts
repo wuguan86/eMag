@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isValidGpsrBarcode } from '../src/utils/gpsrBarcode';
+import { isValidEan13, isValidGpsrBarcode } from '../src/utils/gpsrBarcode';
 import { gpsrLabelFileName, isValidManualUrl, resolveGpsrPageSize } from '../src/utils/gpsrLabel';
 
 describe('GPSR 标签数据校验', () => {
@@ -11,12 +11,20 @@ describe('GPSR 标签数据校验', () => {
   ] as const)('商品码 %s 导出为 %s 时使用文件名 %s', (barcode, format, expected) => {
     expect(gpsrLabelFileName(barcode, format)).toBe(expected);
   });
-  it('接受 12 或 13 位商品码并拒绝其余输入', () => {
-    expect(isValidGpsrBarcode('753758108612')).toBe(true);
-    expect(isValidGpsrBarcode('0590123412348')).toBe(true);
-    expect(isValidGpsrBarcode('59012341234')).toBe(false);
-    expect(isValidGpsrBarcode('59012341234567')).toBe(false);
-    expect(isValidGpsrBarcode('59012341234a7')).toBe(false);
+  it.each(['5901234123457', '0036000291452', '6291041500213', '1234567890128', '1000000000030'])('通过 GS1 模 10 的 EAN-13：%s', (code) => {
+    expect(isValidEan13(code)).toBe(true);
+  });
+
+  it.each(['', '753758108612', '59012341234567', '59012341234a7', '5901234123458', '0590123412348', '2026121712345', ' 5901234123457', '５901234123457'])('判定非标准 EAN-13：%s', (code) => {
+    expect(isValidEan13(code)).toBe(false);
+  });
+
+  it('内部追溯码可用 Code 128 或以文字印出', () => {
+    expect(isValidGpsrBarcode('LOT-20261217')).toBe(true);
+    expect(isValidGpsrBarcode('0012345')).toBe(true);
+    expect(isValidGpsrBarcode('内部批次')).toBe(false);
+    expect(isValidGpsrBarcode('')).toBe(false);
+    expect(isValidGpsrBarcode('A'.repeat(49))).toBe(false);
   });
 
   it('仅接受说明书网页或 PDF 的 HTTP(S) 地址', () => {

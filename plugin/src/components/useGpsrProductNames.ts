@@ -3,7 +3,7 @@ import type { useGpsrLabelDraft } from '../storage/gpsrLabelDraft';
 import type { GpsrLabelDraft, LocalizedText, ProductNameSource, ProductSnapshot } from '../types';
 import { createDefaultGpsrLabelDraft } from '../utils/gpsrLabel';
 import { refineProductName, translateProductName } from '../utils/gpsrTranslation';
-import { readCurrentProductName } from '../utils/productImport';
+import { readCurrentProduct } from '../utils/productImport';
 
 type PendingNameAction = 'import' | 'refine' | 'translate' | null;
 
@@ -50,12 +50,12 @@ export function useGpsrProductNames(label: ReturnType<typeof useGpsrLabelDraft>,
   };
 
   const importProduct = async () => {
-    const id = start('import', '正在读取商品标题…');
+    const id = start('import', '正在读取商品信息…');
     const expected = label.currentDraft();
     try {
-      const source = await readCurrentProductName(product);
+      const { source, material } = await readCurrentProduct(product);
       if (!canApply(id, expected)) return;
-      const imported = label.setProductNameSource(source);
+      const imported = label.applyProductImport(expected, source, material);
       setPending('refine');
       setMessage('已导入原标题，正在提炼短品名…');
       await refineFromSource(id, source, imported);
@@ -111,7 +111,7 @@ export function useGpsrProductNames(label: ReturnType<typeof useGpsrLabelDraft>,
   const resetProduct = () => {
     label.setDraft({
       ...label.currentDraft(), productNameSource: { text: '', language: 'zh-CN' }, productNameRefined: '',
-      productName: { zh: '', ro: '', bg: '', hu: '' }, material: '', model: '', productSize: '',
+      productName: { zh: '', ro: '', bg: '', hu: '' }, material: '', customMaterial: undefined, model: '', productSize: '',
       batch: createDefaultGpsrLabelDraft().batch, ean13: '', manualUrl: '',
     });
     invalidate('产品信息已清空，打印规格、企业资料和适用标志已保留。');

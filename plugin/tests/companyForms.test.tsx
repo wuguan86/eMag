@@ -47,14 +47,16 @@ describe('模板、法规参考和反馈交互', () => {
     const view = render(<Toolkit product={null} popup/>);
     fireEvent.change(screen.getByLabelText('商品原始品名'), { target: { value: '标签商品' } });
     fireEvent.change(screen.getByLabelText('产品编号'), { target: { value: 'LABEL-1' } });
-    expect(screen.getByText(/CE · 0–3 岁警示标志 · RO \/ BG \/ HU 塑料袋防窒息警示/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'CE 标志' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: '塑料袋防窒息警示 (RO/BG/HU)' }));
     view.rerender(<ComplianceWorkspace/>);
     expect((screen.getByLabelText('产品名称') as HTMLInputElement).value).toBe('');
     fireEvent.change(screen.getByLabelText('产品名称'), { target: { value: 'DoC 商品' } });
     view.rerender(<Toolkit product={null} popup/>);
     expect((screen.getByLabelText('商品原始品名') as HTMLInputElement).value).toBe('标签商品');
     expect((screen.getByLabelText('产品编号') as HTMLInputElement).value).toBe('LABEL-1');
-    expect(screen.getByText(/CE · 0–3 岁警示标志 · RO \/ BG \/ HU 塑料袋防窒息警示/)).toBeTruthy();
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'CE 标志' }).checked).toBe(true);
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: '塑料袋防窒息警示 (RO/BG/HU)' }).checked).toBe(false);
   });
   it('模板另存副本、切换、删除与默认指向相互独立，跨表单共享微调草稿', async () => {
     const { Toolkit } = await import('../src/components/Toolkit');

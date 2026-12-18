@@ -28,6 +28,11 @@
 .gpsr-label-content > .section { padding: 16px 20px; scroll-margin-top: 42px; }
 .gpsr-label-content > .section .section-heading { margin-bottom: 12px; }
 .gpsr-label-tab .field { margin-bottom: 10px; }
+.gpsr-compliance-options { display: grid; gap: 8px; }
+.gpsr-compliance-options legend { margin-bottom: 8px; }
+.gpsr-compliance-options label { display: flex; align-items: center; gap: 7px; font-size: 12px; }
+.gpsr-compliance-options input { accent-color: #1d4ed8; }
+.gpsr-compliance-options small { display: block; padding-left: 20px; }
 .gpsr-section-nav { position: sticky; top: 0; z-index: 4; display: flex; gap: 20px; padding: 0 20px; overflow-x: auto; border-bottom: 1px solid #e9edf4; background: rgb(255 255 255 / 97%); scrollbar-width: none; }
 .gpsr-section-nav::-webkit-scrollbar { display: none; }
 .gpsr-section-nav button { flex: 0 0 auto; padding: 10px 0; color: #68758e; background: transparent; font-size: 11px; }

@@ -1,38 +1,34 @@
-import type { GpsrLabelDraft, GpsrLabelOrientation, GpsrLabelSize, GpsrMaterialId, GpsrWarningId } from '../types';
+import type { GpsrLabelDraft, GpsrLabelOrientation, GpsrLabelSize } from '../types';
+import { materialOptions } from './gpsrMaterials';
 import { isProductNameLanguage } from './productNameSource';
 
 export const GPSR_LABEL_MARGIN_MM = 2;
 const MAX_PAGE_MM = 5000;
+export const gpsrLabelLanguages = ['ro', 'bg', 'hu'] as const;
 
 export function gpsrLabelFileName(barcode: string, extension: 'pdf' | 'png') {
-  // 商品码使用字符串保留前导零，兼容未填写商品码的现有标签草稿。
-  return `${barcode.trim() || 'gpsr-product-label'}.${extension}`;
+  // 保留前导零，并替换内部追溯码中不适用于文件名的字符。
+  const name = Array.from(barcode.trim().slice(0, 100), (character) => character.charCodeAt(0) < 32 || '<>:"/\\|?*'.includes(character) ? '_' : character)
+    .join('').replace(/[. ]+$/, '');
+  return `${name || 'gpsr-product-label'}.${extension}`;
 }
 
-export const materialOptions: { id: GpsrMaterialId; label: string; en: string; ro: string; bg: string; hu: string }[] = [
-  { id: 'plastic', label: '塑料', en: 'Plastic', ro: 'Plastic', bg: 'Пластмаса', hu: 'Műanyag' },
-  { id: 'silicone', label: '硅胶', en: 'Silicone', ro: 'Silicon', bg: 'Силикон', hu: 'Szilikon' },
-  { id: 'metal', label: '金属', en: 'Metal', ro: 'Metal', bg: 'Метал', hu: 'Fém' },
-  { id: 'stainlessSteel', label: '不锈钢', en: 'Stainless steel', ro: 'Oțel inoxidabil', bg: 'Неръждаема стомана', hu: 'Rozsdamentes acél' },
-  { id: 'textile', label: '织物', en: 'Textile', ro: 'Textil', bg: 'Текстил', hu: 'Textil' },
-  { id: 'wood', label: '木质', en: 'Wood', ro: 'Lemn', bg: 'Дърво', hu: 'Fa' },
-];
+export const gpsrComplianceOptions = [
+  { id: 'ce', label: 'CE 标志', hint: '仅限需强制 CE 认证类目勾选，纺织/普通日用品切勿误贴' },
+  { id: 'age', label: '0-3岁儿童警示标志' },
+  { id: 'choking', label: '塑料袋防窒息警示 (RO/BG/HU)' },
+  { id: 'weee', label: 'WEEE 垃圾桶回收标志' },
+] as const;
 
-export const warningOptions: Record<GpsrWarningId, { label: string; ro: string; bg: string; hu: string }> = {
-  none: { label: '无警示语', ro: '', bg: '', hu: '' },
-  choking: {
-    label: '塑料袋防窒息警告 · RO / BG / HU',
-    ro: 'Pentru a evita pericolul de sufocare, țineți această pungă de plastic departe de bebeluși și copii.',
-    bg: 'За да избегнете опасност от задушаване, дръжте тази пластмасова торбичка далеч от бебета и деца.',
-    hu: 'A fulladásveszély elkerülése érdekében tartsa ezt a műanyag zacskót csecsemőktől és gyermekektől távol.',
-  },
-  fire: {
-    label: '远离火源',
-    ro: 'A se păstra departe de foc și căldură.',
-    bg: 'Да се пази далеч от огън и топлина.',
-    hu: 'Tűztől és hőtől távol tartandó.',
-  },
+export const plasticBagWarning = {
+  ro: 'Pentru a evita pericolul de sufocare, țineți această pungă de plastic departe de bebeluși și copii.',
+  bg: 'За да избегнете опасност от задушаване, дръжте тази пластмасова торбичка далеч от бебета и деца.',
+  hu: 'A fulladásveszély elkerülése érdekében tartsa ezt a műanyag zacskót csecsemőktől és gyermekektől távol.',
 };
+
+export function selectedLabelMaterial(draft: GpsrLabelDraft) {
+  return draft.material === 'custom' ? draft.customMaterial : materialOptions.find((item) => item.id === draft.material);
+}
 
 const presetSizes: Record<Exclude<GpsrLabelSize, 'custom'>, readonly [number, number]> = {
   '70x80': [70, 80], '80x80': [80, 80], '100x100': [100, 100],
@@ -77,7 +73,9 @@ export function isGpsrLabelDraft(value: unknown): value is GpsrLabelDraft {
       && (draft.productNameSource.language === '' || isProductNameLanguage(draft.productNameSource.language))))
     && (draft.productNameRefined === undefined || typeof draft.productNameRefined === 'string')
     && (draft.productNameRevision === undefined || typeof draft.productNameRevision === 'string')
-    && (draft.material === '' || materialOptions.some((item) => item.id === draft.material))
+    && (draft.material === '' || draft.material === 'custom' || materialOptions.some((item) => item.id === draft.material))
+    && (draft.customMaterial === undefined || (draft.customMaterial !== null
+      && gpsrLabelLanguages.every((language) => typeof draft.customMaterial?.[language] === 'string')))
     && ['model', 'batch', 'ean13', 'manualUrl'].every((key) => typeof draft[key as keyof GpsrLabelDraft] === 'string')
     && (draft.productSize === undefined || typeof draft.productSize === 'string')
     && (draft.labelSize === '70x80' || draft.labelSize === '80x80' || draft.labelSize === '100x100' || draft.labelSize === 'custom')

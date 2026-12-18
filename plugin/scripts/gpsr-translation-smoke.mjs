@@ -109,7 +109,8 @@ try {
   await context.route(searchUrl, (route) => route.fulfill({ contentType: 'text/html; charset=utf-8',
     body: `<!doctype html><a href="${offerUrl}" target="_blank">打开背心详情</a>` }));
   await context.route(offerUrl, (route) => route.fulfill({ contentType: 'text/html; charset=utf-8',
-    body: `<!doctype html><title>${offerTitle} - 阿里巴巴</title><h1>广州鹏尚服装有限公司</h1>` }));
+    body: `<!doctype html><title>${offerTitle} - 阿里巴巴</title><h1>广州鹏尚服装有限公司</h1>
+      <section id="productAttributes"><h2>商品属性</h2><dl><dt>面料</dt><dd>纯棉</dd></dl></section>` }));
   const importButton = popup.getByRole('button', { name: '从当前商品导入' });
   const search = await context.newPage();
   await search.goto(searchUrl);
@@ -124,6 +125,7 @@ try {
   // 保持商品页活动，模拟侧栏点击导入。
   await importButton.evaluate((button) => button.click());
   await expect(popup.getByLabel('商品原始品名', { exact: true })).toHaveValue(offerTitle);
+  await expect(popup.getByLabel('产品材质', { exact: true })).toHaveValue('cotton');
   await expect(popup.getByLabel('短品名', { exact: true })).toHaveValue(offerShortName);
   await expect(popup.getByLabel('中文品名', { exact: true })).toHaveValue(offerShortName);
   await popup.getByRole('button', { name: '翻译并生成三语品名' }).click();

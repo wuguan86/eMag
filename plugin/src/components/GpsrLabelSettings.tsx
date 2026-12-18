@@ -1,5 +1,6 @@
 import { useId } from 'react';
 import type { GpsrLabelDraft } from '../types';
+import { gpsrComplianceOptions } from '../utils/gpsrLabel';
 import { Section } from './Fields';
 
 export function GpsrLabelSettings({ draft, onField, sectionId }: {
@@ -8,6 +9,7 @@ export function GpsrLabelSettings({ draft, onField, sectionId }: {
   sectionId?: string;
 }) {
   const sizeId = useId();
+  const ceHintId = useId();
   return <Section id={sectionId} title="标签尺寸与安全信息">
     <div className="field"><label htmlFor={sizeId}>打印尺寸</label><select id={sizeId} value={draft.labelSize} onChange={(event) => onField('labelSize', event.target.value as GpsrLabelDraft['labelSize'])}>
       <option value="70x80">70 × 80 mm · 推荐</option><option value="80x80">80 × 80 mm · 方形大标</option>
@@ -17,6 +19,21 @@ export function GpsrLabelSettings({ draft, onField, sectionId }: {
       <div className="field"><label htmlFor="gpsr-custom-width">宽度</label><div className="input-wrap"><input id="gpsr-custom-width" type="number" min={70} max={5000} value={draft.customWidth} onChange={(event) => onField('customWidth', Number(event.target.value))}/><span>mm</span></div></div>
       <div className="field"><label htmlFor="gpsr-custom-height">高度</label><div className="input-wrap"><input id="gpsr-custom-height" type="number" min={80} max={5000} value={draft.customHeight} onChange={(event) => onField('customHeight', Number(event.target.value))}/><span>mm</span></div></div>
     </div>}
-    <div className="field"><span className="field-label">标签固定内容</span><p className="helper">CE · 0–3 岁警示标志 · RO / BG / HU 塑料袋防窒息警示</p></div>
+    <fieldset className="gpsr-compliance-options">
+      <legend className="field-label">标签固定内容 / 合规标志</legend>
+      {gpsrComplianceOptions.map((option) => {
+        const { id, label } = option;
+        const checked = id === 'choking' ? draft.warningId === 'choking' : draft.icons.includes(id);
+        return <div key={id}>
+          <label><input type="checkbox" checked={checked} aria-describedby={id === 'ce' ? ceHintId : undefined}
+            onChange={(event) => {
+              const enabled = event.target.checked;
+              if (id === 'choking') onField('warningId', enabled ? 'choking' : 'none');
+              else onField('icons', enabled ? [...draft.icons, id] : draft.icons.filter((icon) => icon !== id));
+            }}/>{label}</label>
+          {'hint' in option && <small id={ceHintId} className="helper">{option.hint}</small>}
+        </div>;
+      })}
+    </fieldset>
   </Section>;
 }

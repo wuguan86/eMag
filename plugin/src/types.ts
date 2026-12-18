@@ -1,3 +1,5 @@
+import type { materialOptions } from './utils/gpsrMaterials';
+
 export type ProductField = 'title' | 'imageUrl' | 'priceRon' | 'sellerName' | 'otherOfferCount';
 export type ProductMetadataField = 'brandName' | 'breadcrumbs' | 'lowestOtherOfferRon';
 export type ProductDataField = ProductField | ProductMetadataField;
@@ -57,7 +59,7 @@ export type ComplianceIcon = 'ce' | 'weee' | 'age' | 'triman' | 'pap20';
 export type LabelSize = '50x30' | '70x40' | '100x100';
 export type GpsrLabelSize = '70x80' | '80x80' | '100x100' | 'custom';
 export type GpsrLabelOrientation = 0 | 90;
-export type GpsrMaterialId = 'plastic' | 'silicone' | 'metal' | 'stainlessSteel' | 'textile' | 'wood';
+export type GpsrMaterialId = typeof materialOptions[number]['id'] | 'custom';
 export type GpsrWarningId = 'none' | 'choking' | 'fire';
 
 export interface LocalizedText { zh: string; ro: string; bg: string; hu: string }
@@ -70,6 +72,7 @@ export interface GpsrLabelDraft {
   productNameRefined?: string;
   productNameRevision?: string;
   material: GpsrMaterialId | '';
+  customMaterial?: Pick<LocalizedText, 'ro' | 'bg' | 'hu'>;
   model: string;
   productSize?: string;
   batch: string;

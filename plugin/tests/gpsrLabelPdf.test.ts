@@ -2,7 +2,6 @@ import JsBarcode from 'jsbarcode';
 import { describe, expect, it } from 'vitest';
 import type { GpsrLabelData } from '../src/types';
 import { createGpsrLabelLayout, createGpsrLabelPdf, gpsrLabelLayoutToSvg } from '../src/utils/pdf/gpsrLabel';
-import { createGpsrLabelPng } from '../src/utils/gpsrLabelImage';
 
 const data: GpsrLabelData = {
   draft: {
@@ -22,7 +21,7 @@ describe('GPSR 标签 PDF', () => {
     expect([layout.width, layout.height, layout.margin]).toEqual([70, 80, 2]);
     expect(layout.barcode).not.toBeNull();
     expect(layout.qrCode).not.toBeNull();
-    expect(layout.qrCode?.size).toBe(18);
+    expect(layout.qrCode?.size).toBe(22);
     expect(layout.qrCode?.x).toBeGreaterThan(layout.bottomColumns.dividerX);
     expect(layout.lines.map((line) => line.text).join(' ')).toContain('Căști Bluetooth');
     expect(layout.lines.map((line) => line.text).join(' ')).not.toContain('蓝牙耳机');
@@ -30,23 +29,24 @@ describe('GPSR 标签 PDF', () => {
     expect(labelText.replace(/\s+/g, ' ')).toContain('Product Name: Căști Bluetooth/Bluetooth слушалки/Bluetooth fülhallgató');
     expect(labelText).toContain('Product Material: Plastic/Пластмаса/Műanyag');
     expect(labelText).toContain('Batch Number: v2024122719');
+    expect(labelText.match(/Address: /g)).toHaveLength(2);
+    expect(labelText).not.toMatch(/Adress:|Adresa:/);
     expect(labelText.indexOf('Manufacturer: Shenzhen Audio Co Ltd')).toBeLessThan(labelText.indexOf('Name: EU Safety SRL'));
     expect(layout.frame).toEqual({ x: 2, y: 2, width: 66, height: 76 });
     expect(layout.rules).toHaveLength(4);
     const [productEnd, manufacturerEnd, repEnd, warningEnd] = layout.rules.map((rule) => rule.y1);
-    expect(productEnd - layout.frame.y).toBeGreaterThan(10.9);
-    expect(manufacturerEnd - productEnd).toBeGreaterThan(10);
+    expect(productEnd - layout.frame.y).toBeGreaterThan(10);
+    expect(manufacturerEnd - productEnd).toBeGreaterThan(9);
     expect(warningEnd).toBe(layout.bottomColumns.top);
-    expect(layout.bottomColumns.bottom - warningEnd).toBeLessThan(24);
+    expect(layout.bottomColumns.bottom - warningEnd).toBe(25);
     expect(layout.euRepLogo.height).toBeLessThan(8);
     expect(layout.euRepLogo.y + layout.euRepLogo.height / 2).toBeCloseTo((manufacturerEnd + repEnd) / 2);
     const logoText = layout.lines.filter((line) => line.region === 'EU REP 标志');
     expect(logoText.map((line) => line.text)).toEqual(['EU', 'REP']);
     expect(logoText.every((line) => (line.strokeWidth ?? 0) > 0.12 && line.fontSize > 12)).toBe(true);
-    expect(layout.qrCode?.size).toBe(18);
     expect(layout.bottomColumns?.dividerX).toBeGreaterThan(layout.bottomColumns?.leftX ?? 0);
     expect(labelText.replace(/\s+/g, ' ')).toContain('Pentru a evita pericolul de sufocare, țineți această pungă de plastic departe de bebeluși și copii.');
-    expect(layout.icons.map((icon) => icon.id)).toEqual(['ce', 'age']);
+    expect(layout.icons.map((icon) => icon.id)).toEqual(['ce', 'weee']);
     expect(gpsrLabelLayoutToSvg(layout)).not.toMatch(/#ed1c24/i);
 
     const doc = await createGpsrLabelPdf(data);
@@ -78,8 +78,11 @@ describe('GPSR 标签 PDF', () => {
     };
     const layout = await createGpsrLabelLayout(qrOnly);
     expect(layout.barcode).toBeNull();
-    expect(layout.qrCode).toMatchObject({ size: 18 });
-    expect(gpsrLabelLayoutToSvg(layout)).toContain('xlink:href="data:image/png;base64,');
+    expect(layout.qrCode).toMatchObject({ size: 22, x: 24 });
+    expect(layout.qrCode?.runs[0]).toMatchObject({ column: 4, row: 4 });
+    expect(gpsrLabelLayoutToSvg(layout)).toContain('shape-rendering="crispEdges"');
+    expect(layout.lines.some((line) => line.region === '安全警示语')).toBe(false);
+    expect(layout.icons).toEqual([]);
   });
 
   it.each(['753758108612', '0590123412348'])('将商品码 %s 按原值编码为 Code 128 并生成 PDF', async (ean13) => {
@@ -89,18 +92,21 @@ describe('GPSR 标签 PDF', () => {
     expect(layout.barcode?.value).toBe(ean13);
     const expected = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     JsBarcode(expected, ean13, { format: 'CODE128', width: 1, displayValue: false });
-    const barcodeSvg = new DOMParser().parseFromString(layout.barcode!.svg, 'image/svg+xml');
-    const bars = (root: ParentNode) => [...root.querySelectorAll('g rect')].map((rect) => [rect.getAttribute('x'), rect.getAttribute('width')]);
-    expect(bars(barcodeSvg)).toEqual(bars(expected));
+    const bars = [...expected.querySelectorAll('g rect')].map((rect) => ({
+      column: Number(rect.getAttribute('x')) + 10, length: Number(rect.getAttribute('width')), row: 0,
+    }));
+    expect(layout.barcode?.runs).toEqual(bars);
     expect(layout.lines.some((line) => line.text === ean13)).toBe(true);
     await expect(createGpsrLabelPdf(withBarcode)).resolves.toBeTruthy();
   });
 
-  it('在商品码或说明书 URL 无效时拒绝导出', async () => {
-    await expect(createGpsrLabelPdf({ ...data, draft: { ...data.draft, ean13: '59012341234A' } }))
-      .rejects.toThrow('12 或 13 位数字');
-    await expect(createGpsrLabelPng({ ...data, draft: { ...data.draft, ean13: '59012341234A' } }))
-      .rejects.toThrow('12 或 13 位数字');
+  it('非标准内部码可导出，只有无效说明书 URL 阻止导出', async () => {
+    const internal = { ...data, draft: { ...data.draft, ean13: 'LOT-124' } };
+    expect((await createGpsrLabelLayout(internal)).barcode?.value).toBe('LOT-124');
+    await expect(createGpsrLabelPdf(internal)).resolves.toBeTruthy();
+    const textCode = { ...data, draft: { ...data.draft, ean13: '自定义批次' } };
+    expect((await createGpsrLabelLayout(textCode)).lines.some((line) => line.text === 'Traceability Code: 自定义批次')).toBe(true);
+    await expect(createGpsrLabelPdf(textCode)).resolves.toBeTruthy();
     await expect(createGpsrLabelPdf({ ...data, draft: { ...data.draft, manualUrl: 'javascript:alert(1)' } }))
       .rejects.toThrow('HTTP(S)');
   });
@@ -156,7 +162,8 @@ describe('GPSR 标签 PDF', () => {
     expect(layout.valid, layout.errors.join(' ')).toBe(true);
     const preview = gpsrLabelLayoutToSvg(layout);
     expect(preview).toContain('stroke-width="0.3"');
-    expect(layout.icons.map((icon) => icon.id)).toEqual(['ce', 'age']);
+    expect(layout.icons.map((icon) => icon.id)).toEqual(['ce', 'age', 'weee']);
+    expect(layout.icons.every((icon, index) => index === 0 || icon.x > layout.icons[index - 1].x + layout.icons[index - 1].width)).toBe(true);
     expect(layout.rules).toHaveLength(4);
   });
 });

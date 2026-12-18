@@ -34,7 +34,7 @@ try {
     const manufacturer = { name: 'Shenzhen Audio Co Ltd', address: 'Building 2, Shenzhen, China', email: 'factory@example.cn', phone: '' };
     const values = {
       'emag:v1:gpsrLabel.draft': stored({
-        productName: { zh: '蓝牙耳机', ro: 'Căști Bluetooth', bg: 'Bluetooth слушалки', hu: 'Bluetooth fülhallgató' },
+        productName: { zh: '蓝牙耳机', ro: 'Căști fără fir, în cutie, cu cârlig', bg: 'Bluetooth слушалки', hu: 'Bluetooth fülhallgató' },
         material: 'plastic', model: 'B003', productSize: '42 cm', batch: 'LOT-20261117', ean13: '5901234123457', manualUrl: 'https://example.com/manual.pdf',
         labelSize: '70x80', customWidth: 70, customHeight: 80, orientation: 0, icons: ['ce', 'age'], warningId: 'choking',
       }),
@@ -109,10 +109,12 @@ try {
   await imageDownload.saveAs(path.join(output, 'label.png'));
   const png = await readFile(path.join(output, 'label.png'));
   assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', '图片下载必须生成有效 PNG');
-  assert.equal(png.readUInt32BE(16), 827, '70 mm 标签应按高清分辨率生成图片');
-  assert.equal(png.readUInt32BE(20), 945, '80 mm 标签应按高清分辨率生成图片');
+  assert.equal(png.readUInt32BE(16), 1654, '70 mm 标签应按 600 DPI 生成图片');
+  assert.equal(png.readUInt32BE(20), 1890, '80 mm 标签应按 600 DPI 生成图片');
+  assert.equal(png.toString('ascii', 37, 41), 'pHYs', 'PNG 应记录打印密度');
+  assert.equal(png.readUInt32BE(41), 23622, 'PNG 应记录每米像素数');
   assert.equal(await popup.getByText('PNG 图片 已生成并发起下载。', { exact: true }).count(), 1, '图片下载应显示完成状态');
-  for (const code of ['0590123412348', '']) {
+  for (const code of ['0590123412348', 'LOT-2026', '']) {
     await barcodeInput.fill(code);
     await popup.waitForFunction((barcode) => {
       const preview = document.querySelector('#gpsr-preview .gpsr-preview-paper svg');
