@@ -1,45 +1,112 @@
-// 此函数由 chrome.scripting 序列化后在商品标签页执行，依赖只能定义在函数内部。
-export function read1688Offer(): { title: string; attributes: [string, string][] } {
-  // 商品页的首个 h1 可能是店铺名，优先使用带站点后缀的页面标题。
+export type OfferAttribute = [string, string];
+
+// 此函数会被 Chrome 序列化到商品页执行，解析所需的运行时代码必须全部定义在函数内部。
+export function read1688Offer(): { title: string; attributes: OfferAttribute[] } {
   const title = document.title.trim().match(/^(.+)\s+-\s+阿里巴巴$/)?.[1].trim() ?? '';
-  const attributes: [string, string][] = [];
-  const text = (node?: Element | null) => node?.textContent?.trim() ?? '';
+  const attributes: OfferAttribute[] = [];
+  const seen = new Set<string>();
+  const text = (node?: Element | null) => node?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
   const add = (label: string, value: string) => {
-    if (label && value) attributes.push([label, value]);
+    const key = label.replace(/\s+/g, '').replace(/[：:]$/, '');
+    const normalizedValue = value.trim();
+    if (!key || !normalizedValue || key.length > 40 || normalizedValue.length > 500) return;
+    const pairKey = `${key}\u0000${normalizedValue}`;
+    if (seen.has(pairKey)) return;
+    seen.add(pairKey);
+    attributes.push([label.trim().replace(/[：:]$/, ''), normalizedValue]);
   };
 
-  const roots = new Set(document.querySelectorAll([
-    '#productAttributes', '#product-attributes', '#product-attribute', '#offer-attr', '[data-module="productAttributes"]',
-    '.module-od-product-attributes', '.od-pc-attribute-container', '.offer-attr-list', '.offer-detail-attributes', '.attributes-table', '.attributes-list',
-  ].join(',')));
-  // 部分页面只有中文区块标题。沿标题向上找到最近的属性容器，避免扫入推荐商品。
-  for (const heading of document.querySelectorAll('h2,h3,h4,[role="heading"],.module-title,.block-title,.attributes-title,.ant-descriptions-title')) {
-    if (!/^(?:商品属性|产品属性|规格参数|商品参数)$/.test(text(heading))) continue;
-    const section = heading.closest('section,article,[data-module]');
-    if (section) roots.add(section);
-    else if (heading.parentElement && heading.parentElement !== document.body) roots.add(heading.parentElement);
-    else if (heading.nextElementSibling) roots.add(heading.nextElementSibling);
-  }
-
-  const nameSelector = '[data-attr-name],.attribute-name,.attribute-label,.attributes-name,.offer-attr-name,.offer-attr-item-name,.od-pc-attribute-item-label,[class*="attribute-label"],[class*="attribute-name"],.name,.label';
-  const valueSelector = '[data-attr-value],.attribute-value,.attributes-value,.offer-attr-value,.offer-attr-item-value,.od-pc-attribute-item-value,[class*="attribute-value"],.value';
-  for (const root of roots) {
-    for (const row of root.matches('tr') ? [root as HTMLTableRowElement] : root.querySelectorAll('tr')) {
-      const cells = Array.from(row.cells);
-      for (let i = 0; i + 1 < cells.length; i += 2) add(text(cells[i]), text(cells[i + 1]));
+  const headings = Array.from(document.querySelectorAll('h1,h2,h3,h4,h5,h6,[role="heading"]'));
+  const attributeHeading = headings.find((heading) => /^(?:商品属性|产品属性|规格参数|商品参数)$/.test(text(heading)));
+  if (attributeHeading) {
+    const packageHeading = headings.find((heading) => {
+      return /^(?:包装信息|包装参数|商品包装)$/.test(text(heading))
+        && Boolean(attributeHeading.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+    const range = document.createRange();
+    range.setStartAfter(attributeHeading);
+    if (packageHeading) range.setEndBefore(packageHeading);
+    else {
+      const scope = attributeHeading.closest('section, article') ?? attributeHeading.parentElement?.parentElement ?? document.body;
+      range.setEnd(scope, scope.childNodes.length);
     }
-    for (const label of root.querySelectorAll('dt')) {
+    const content = range.cloneContents();
+
+    for (const row of content.querySelectorAll('tr')) {
+      const cells = Array.from(row.querySelectorAll(':scope > th, :scope > td'));
+      for (let index = 0; index + 1 < cells.length; index += 2) add(text(cells[index]), text(cells[index + 1]));
+    }
+    for (const label of content.querySelectorAll('dt')) {
       if (label.nextElementSibling?.matches('dd')) add(text(label), text(label.nextElementSibling));
     }
-    for (const label of root.querySelectorAll(nameSelector)) {
-      const value = label.nextElementSibling?.matches(valueSelector) ? label.nextElementSibling : label.parentElement?.querySelector(valueSelector);
-      add(label.getAttribute('data-attr-name') || text(label), label.getAttribute('data-attr-value') || value?.getAttribute('data-attr-value') || text(value));
+
+    // 新版灰底属性卡片只依赖相邻的两个子节点，不依赖站点生成的混淆类名。
+    for (const card of content.querySelectorAll('*')) {
+      if (card.closest('table')) continue;
+      const children = Array.from(card.children);
+      if (children.length !== 2 || children.every((child) => child.children.length >= 2)) continue;
+      add(text(children[0]), text(children[1]));
     }
-    for (const item of root.querySelectorAll('li, [class*="attribute-item"], [class*="attributes-item"]')) {
-      const pair = text(item).match(/^([^:：\n]{1,30})\s*[:：]\s*(.+)$/s);
-      if (pair) add(pair[1], pair[2]);
-      else if (item.children.length === 2) add(text(item.children[0]), text(item.children[1]));
+  }
+
+  const jsonValues = (source: string): unknown[] => {
+    const values: unknown[] = [];
+    for (let start = 0; start < source.length; start += 1) {
+      if (source[start] !== '{' && source[start] !== '[') continue;
+      let depth = 0;
+      let inString = false;
+      let escaped = false;
+      for (let end = start; end < source.length; end += 1) {
+        const character = source[end];
+        if (inString) {
+          if (escaped) escaped = false;
+          else if (character === '\\') escaped = true;
+          else if (character === '"') inString = false;
+          continue;
+        }
+        if (character === '"') inString = true;
+        else if (character === '{' || character === '[') depth += 1;
+        else if (character === '}' || character === ']') {
+          depth -= 1;
+          if (depth === 0) {
+            try { values.push(JSON.parse(source.slice(start, end + 1))); } catch { /* 页面脚本片段可能不是 JSON。 */ }
+            start = end;
+            break;
+          }
+        }
+      }
     }
+    return values;
+  };
+  const collectJsonAttributes = (root: unknown) => {
+    const visit = (value: unknown, insideOfferDetail: boolean, attributeArray: boolean) => {
+      if (Array.isArray(value)) {
+        for (const item of value) {
+          if (Array.isArray(item) && item.length >= 2 && attributeArray && typeof item[0] === 'string' && typeof item[1] === 'string') {
+            add(item[0], item[1]);
+          } else visit(item, insideOfferDetail, attributeArray);
+        }
+        return;
+      }
+      if (!value || typeof value !== 'object') return;
+
+      const record = value as Record<string, unknown>;
+      const label = record.attributeName ?? record.attrName ?? record.name ?? record.label ?? record.key;
+      const attributeValue = record.attributeValue ?? record.attrValue ?? record.value ?? record.val;
+      if (insideOfferDetail && typeof label === 'string' && typeof attributeValue === 'string') add(label, attributeValue);
+
+      for (const [key, child] of Object.entries(record)) {
+        const normalizedKey = key.toLowerCase();
+        const isOfferDetail = insideOfferDetail || normalizedKey === 'offerdetail' || normalizedKey === 'offerdetailinfo';
+        const isAttributeArray = attributeArray || /attr|attribute|property|properties|specification|specs/.test(normalizedKey);
+        if (isOfferDetail || isAttributeArray) visit(child, isOfferDetail, isAttributeArray);
+      }
+    };
+    visit(root, false, false);
+  };
+
+  for (const script of document.querySelectorAll('script')) {
+    for (const value of jsonValues(script.textContent ?? '')) collectJsonAttributes(value);
   }
   return { title, attributes };
 }

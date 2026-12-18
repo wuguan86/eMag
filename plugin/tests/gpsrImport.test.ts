@@ -16,7 +16,9 @@ describe('GPSR 当前商品导入', () => {
       scripting: { executeScript },
     });
 
-    await expect(readCurrentProduct(null)).resolves.toEqual({ source: { text: 'Wireless Earbuds', language: '' }, material: '' });
+    await expect(readCurrentProduct(null)).resolves.toEqual({
+      source: { text: 'Wireless Earbuds', language: '' }, fields: { material: '', model: '', productSize: '' },
+    });
     expect(executeScript).toHaveBeenCalledTimes(1);
   });
 
@@ -25,16 +27,25 @@ describe('GPSR 当前商品导入', () => {
     document.title = `${productTitle} - 阿里巴巴`;
     document.body.innerHTML = `<h1>深圳市亿云帆科技有限公司</h1><div>${productTitle}</div>
       <table><tr><th>材质</th><td>皮革</td></tr></table>
-      <div id="productAttributes"><table><tr><td>品牌</td><td>示例</td><td>材质</td><td>塑料（ＡＢＳ）</td></tr></table></div>`;
+      <h2>商品属性</h2>
+      <div><div><span>材质</span><strong>腈纶</strong></div></div>
+      <table><tr><td>货号</td><td>CASE-17</td><td>材质</td><td>塑料（ＡＢＳ）</td></tr>
+        <tr><td>尺寸规格</td><td>130*180,130*220,100*150</td></tr></table>
+      <h2>包装信息</h2><table><tr><td>重量(g)</td><td>800</td></tr></table>`;
     vi.stubGlobal('chrome', {
       tabs: { query: async () => [{ id: 24, url: 'https://detail.1688.com/offer/1061795557510.html?sourceId=test' }] },
       scripting: { executeScript: async ({ func }: { func: () => unknown }) => [{ result: func() }] },
     });
 
-    await expect(readCurrentProduct(null)).resolves.toEqual({ source: { text: productTitle, language: 'zh-CN' }, material: 'abs' });
-    document.querySelector('#productAttributes')?.remove();
+    await expect(readCurrentProduct(null)).resolves.toEqual({
+      source: { text: productTitle, language: 'zh-CN' },
+      fields: { material: 'abs', model: 'CASE-17', productSize: '130*180,130*220,100*150' },
+    });
+    document.querySelector('h2')?.remove();
+    document.querySelector('div > div')?.remove();
+    document.querySelector('table:nth-of-type(2)')?.remove();
     document.body.insertAdjacentHTML('beforeend', '<section><h3>规格参数</h3><dl><dt>主要原料</dt><dd>硅胶</dd></dl></section>');
-    await expect(readCurrentProduct(null)).resolves.toMatchObject({ material: 'silicone' });
+    await expect(readCurrentProduct(null)).resolves.toMatchObject({ fields: { material: 'silicone' } });
   });
 
   it('1688 商品页只有站点标题时报告没有可导入的标题', async () => {

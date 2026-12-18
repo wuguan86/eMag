@@ -3,6 +3,12 @@ import { match1688Material } from './gpsrMaterials';
 import { containsChinese } from './productNameSource';
 import { read1688Offer } from './read1688Offer';
 
+type Imported1688Fields = {
+  material: GpsrLabelDraft['material'];
+  model: string;
+  productSize: string;
+};
+
 const supportedHosts = new Set(['www.emag.ro', 'detail.1688.com', 'www.1688.com']);
 
 function titleFromPage(): string {
@@ -17,7 +23,7 @@ function importedName(text: string, url: string): ProductNameSource {
 
 export async function readCurrentProduct(product: ProductSnapshot | null): Promise<{
   source: ProductNameSource;
-  material?: GpsrLabelDraft['material'];
+  fields?: Imported1688Fields;
 }> {
   if (product?.title?.trim()) return { source: importedName(product.title.trim(), product.url) };
   if (!globalThis.chrome?.tabs || !globalThis.chrome.scripting) throw new Error('请在 eMAG 或 1688 商品页打开插件后导入。');
@@ -49,5 +55,19 @@ export async function readCurrentProduct(product: ProductSnapshot | null): Promi
   if (!title) throw new Error('当前商品页面没有可导入的标题。');
   const source = importedName(title, tab.url);
   if (isEmag) return { source };
-  return { source, material: match1688Material(typeof parsed === 'object' ? parsed.attributes : []) };
+  const attributes = typeof parsed === 'object' ? parsed.attributes : [];
+  console.debug('[1688 商品导入] 已解析属性键值', attributes);
+  return {
+    source,
+    fields: {
+      material: match1688Material(attributes),
+      model: attributeValue(attributes, /^(?:货号|型号|产品编号|产品型号|款号)$/),
+      productSize: attributeValue(attributes, /^(?:产品尺寸|尺寸规格|包装尺寸|尺寸)$/),
+    },
+  };
+}
+
+function attributeValue(attributes: readonly (readonly [string, string])[], acceptedLabel: RegExp): string {
+  const match = attributes.find(([label, value]) => acceptedLabel.test(label.replace(/[\s:：]/g, '')) && value.trim());
+  return match?.[1].trim() ?? '';
 }

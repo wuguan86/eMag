@@ -49,14 +49,19 @@ export function useGpsrLabelDraft() {
     cell.set(next);
     return next;
   };
-  const applyProductImport = (expected: GpsrLabelDraft, source: ProductNameSource, material?: GpsrLabelDraft['material']) => {
+  const applyProductImport = (expected: GpsrLabelDraft, source: ProductNameSource, fields?: {
+    material: GpsrLabelDraft['material']; model: string; productSize: string;
+  }) => {
     const current = currentDraft();
     const next = updateNameSource(current, source, '');
-    // 同步导入新商品的材质，并保留读取期间用户手动更新的选项。
-    if (material !== undefined && current.material === expected.material && (current.material !== 'custom'
+    // 各字段分别比较读取前的值，避免慢速页面读取覆盖用户刚完成的编辑。
+    if (fields && current.material === expected.material && (current.material !== 'custom'
       || gpsrLabelLanguages.every((language) => current.customMaterial?.[language] === expected.customMaterial?.[language]))) {
-      next.material = material;
+      next.material = fields.material;
+      next.customMaterial = undefined;
     }
+    if (fields && current.model === expected.model) next.model = fields.model;
+    if (fields && current.productSize === expected.productSize) next.productSize = fields.productSize;
     cell.set(next);
     return next;
   };

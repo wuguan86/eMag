@@ -53,9 +53,9 @@ export function useGpsrProductNames(label: ReturnType<typeof useGpsrLabelDraft>,
     const id = start('import', '正在读取商品信息…');
     const expected = label.currentDraft();
     try {
-      const { source, material } = await readCurrentProduct(product);
+      const { source, fields } = await readCurrentProduct(product);
       if (!canApply(id, expected)) return;
-      const imported = label.applyProductImport(expected, source, material);
+      const imported = label.applyProductImport(expected, source, fields);
       setPending('refine');
       setMessage('已导入原标题，正在提炼短品名…');
       await refineFromSource(id, source, imported);
