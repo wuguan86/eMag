@@ -65,6 +65,86 @@ describe('利润面板提交与校验', () => {
     expect(screen.getByLabelText('销售价').getAttribute('aria-invalid')).toBe('false');
   });
 
+  it('商品面板同时展示 Genius 状态、近期评论和 Resigilate 独立报价', () => {
+    const { rerender } = render(<ProfitCalculator product={{
+      ...product, productId: 'SIGNALTEST', isGenius: true,
+      reviewActivity: { latestDate: '2026-10-28', recentCount: 3, incomplete: true },
+      refurbishedOffer: { available: true, startingPrice: { amount: 97, currency: 'RON' } },
+      newOfferSellers: [{ name: 'Magazin Nou', price: { amount: 1499.99, currency: 'RON' }, delivery: 'FBE' }],
+      lowestNewOffer: { amount: 1499.99, currency: 'RON' },
+    }}/>);
+    expect(screen.getByText('Genius', { exact: true })).toBeTruthy();
+    expect(screen.getByText('2026-10-28')).toBeTruthy();
+    expect(screen.getByText('近 30 天可见新增 3 条')).toBeTruthy();
+    expect(screen.getByText('当前页面未加载完整评论列表')).toBeTruthy();
+    expect(screen.getByText('有报价 · 起售价 97.00 RON')).toBeTruthy();
+    expect(screen.getByText('最低价 1499.99 RON')).toBeTruthy();
+    fireEvent.click(screen.getByText('查看卖家报价'));
+    expect(screen.getByText('Magazin Nou')).toBeTruthy();
+    expect(screen.getByText('FBE')).toBeTruthy();
+    rerender(<ProfitCalculator product={{ ...product, productId: 'NOGENIUS', isGenius: false }}/>);
+    expect(screen.getByText('非 Genius')).toBeTruthy();
+  });
+
+  it('区分第三方跟卖数与仅主卖家，并显示评价与折叠报价提示', () => {
+    const { rerender } = render(<ProfitCalculator product={{
+      ...product, productId: 'SELLERCOUNT', sellerName: 'eMAG', isEmagSeller: true,
+      otherOfferCount: 0, offersCollapsed: true,
+      productRating: { score: 4.32, reviewCount: 305, recommendationPercent: 81 },
+    }}/>);
+    expect(screen.getByText('4.32★ · 305 条评论 · 81% 推荐')).toBeTruthy();
+    expect(screen.getByText('仅主卖家在售（共 1 家 · eMAG）')).toBeTruthy();
+    expect(screen.queryByText(/检测到 .* 家折叠第三方报价/)).toBeNull();
+    rerender(<ProfitCalculator product={{
+      ...product, productId: 'COLLAPSEDTHIRDPARTY', sellerName: 'eMAG', isEmagSeller: true,
+      otherOfferCount: 1, offersCollapsed: true,
+      newOfferSellers: [{ name: 'eMAG', price: { amount: 1692.96, currency: 'RON' }, delivery: null, sellerType: 'primary' }],
+    }}/>);
+    expect(screen.getByText('第三方跟卖数 1 家（含主卖家共 2 家）')).toBeTruthy();
+    expect(screen.getByText('检测到 1 家折叠第三方报价（点开网页 "vezi toate ofertele" 后自动读取明细）')).toBeTruthy();
+    rerender(<ProfitCalculator product={{
+      ...product, productId: 'LOADEDTHIRDPARTY', sellerName: 'eMAG', isEmagSeller: true,
+      otherOfferCount: 1, offersCollapsed: true, offerDrawerLoaded: true,
+      newOfferSellers: [
+        { name: 'eMAG', price: { amount: 1692.96, currency: 'RON' }, delivery: null, sellerType: 'primary' },
+        { name: 'RIVI GROUP', price: { amount: 1748.99, currency: 'RON' }, delivery: 'Easybox', sellerType: 'third-party' },
+      ],
+    }}/>);
+    expect(screen.queryByText(/检测到 .* 家折叠第三方报价/)).toBeNull();
+    rerender(<ProfitCalculator product={{ ...product, productId: 'THIRDPARTY', sellerName: 'eMAG', otherOfferCount: 2 }}/>);
+    expect(screen.getByText('第三方跟卖数 2 家（含主卖家共 3 家）')).toBeTruthy();
+  });
+
+  it('Alta oferta 重复卡片折叠为 eMAG 一家，同时恢复最低价试算和卖家明细', () => {
+    const document = new DOMParser().parseFromString(`
+      <h1 class="page-title">DeLonghi</h1>
+      <div class="product-highlight"><p class="product-new-price">1.692<sup>,96</sup> Lei</p>
+        <div class="product-seller">Vândut de <a>eMAG</a> 4.8★</div>
+      </div>
+      <section id="other-offers"><h2>Alta oferta</h2>
+        <article class="price-sort-card"><span class="offer-seller">eMAG 4.8★</span><p class="product-new-price">1.692<sup>,96</sup> Lei</p></article>
+        <article class="delivery-sort-card"><span class="offer-seller"> eMAG <span>4.8★</span></span><p class="product-new-price">1.692<sup>,96</sup> Lei</p></article>
+      </section>
+      <a href="#other-offers">Vezi toate ofertele</a>
+      <script>EM.url = {"path":"/test/pd/UIOFFER/"};
+        EM.pnk="UIOFFER";
+        EM.has_multiple_offers=true;
+        EM.offers_count=2;
+        EM.multiple_offers_count=1;</script>`,
+    'text/html');
+    const snapshot = parseProduct(document, 'https://www.emag.ro/test/pd/UIOFFER/');
+    render(<ProfitCalculator product={snapshot}/>);
+    expect(screen.getByText('第三方跟卖数 1 家（含主卖家共 2 家）')).toBeTruthy();
+    expect(screen.getByText('检测到 1 家折叠第三方报价（点开网页 "vezi toate ofertele" 后自动读取明细）')).toBeTruthy();
+    fireEvent.click(screen.getByText('查看卖家报价'));
+    const details = screen.getByText('查看卖家报价').closest('details')!;
+    expect(details.querySelector('li strong')?.textContent).toBe('eMAG（主卖家）');
+    expect(details.querySelector('li span')?.textContent).toBe('1692.96 RON');
+    expect(details.querySelectorAll('li')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: /当前可见最低: 1692.96 RON/ }));
+    expect((screen.getByLabelText('销售价') as HTMLInputElement).value).toBe('1692.96');
+  });
+
   it.each([['bg', 'BG', '20'], ['hu', 'HU', '27']] as const)('在 .%s 使用对应 VAT 默认值，销售价仍以 RON 输入', (domain, market, rate) => {
     render(<ProfitCalculator product={{ ...product, productId: market, url: `https://www.emag.${domain}/test/pd/${market}/`, priceRon: null }}/>);
     expect((screen.getByLabelText('VAT 参考站点') as HTMLSelectElement).value).toBe(market);

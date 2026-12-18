@@ -1,5 +1,12 @@
 .risk-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 15px; }
 .risk-badges:empty { display: none; }
+.product-signal { display: grid; gap: 5px; min-width: 0; }
+.product-signal small { font-size: 10px; }
+.offer-details summary { color: #1d4ed8; cursor: pointer; }
+.offer-details ul { display: grid; gap: 5px; margin: 6px 0 0; padding: 0; list-style: none; }
+.offer-details li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 6px; padding: 5px 7px; background: #f3f7ff; border-radius: 4px; }
+.offer-details li strong { text-align: left; }
+.offer-details li small { grid-column: 1 / -1; text-align: left; }
 .badge.red { background: #fff0f1; color: #b91c1c; }
 .badge.orange { background: #fff4e5; color: #a6530b; }
 .badge.green { background: #edf8f4; color: #15735a; }

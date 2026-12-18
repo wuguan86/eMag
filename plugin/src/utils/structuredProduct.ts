@@ -1,4 +1,5 @@
-import { parseRonPrice } from './price';
+import type { EmagCurrency, EmagPrice } from '../types';
+import { parseEmagPrice } from './price';
 import { emagMarketFromUrl } from './emagMarket';
 
 type JsonRecord = Record<string, unknown>;
@@ -74,10 +75,14 @@ export function currentStructuredOffer(product: JsonRecord, url: string): JsonRe
   return offer.url && !matchesProduct({ url: offer.url }, url) ? null : offer;
 }
 
-export function structuredPrice(offer: JsonRecord | null): number | null {
-  if (!offer || (offer.priceCurrency && offer.priceCurrency !== 'RON')) return null;
-  if (typeof offer.price === 'number') return Number.isFinite(offer.price) && offer.price >= 0 ? offer.price : null;
-  return typeof offer.price === 'string' ? parseRonPrice(offer.price) : null;
+export function structuredPrice(offer: JsonRecord | null, fallback: EmagCurrency): EmagPrice | null {
+  if (!offer) return null;
+  const rawCurrency = offer.priceCurrency;
+  const currency: string = typeof rawCurrency === 'string' ? rawCurrency : fallback;
+  if (currency !== fallback && !(fallback === 'BGN' && currency === 'EUR')) return null;
+  if (typeof offer.price === 'number') return Number.isFinite(offer.price) && offer.price >= 0 ? { amount: offer.price, currency } : null;
+  const price = typeof offer.price === 'string' ? parseEmagPrice(offer.price, currency) : null;
+  return price?.currency === currency ? price : null;
 }
 
 export function structuredSeller(offer: JsonRecord | null): string | null {

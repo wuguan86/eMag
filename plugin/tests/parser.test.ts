@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { isProductUrl, parseProduct } from '../src/utils/productParser';
-import { parseRonPrice } from '../src/utils/price';
+import { parseElementPrice, parseEmagPrice, parseRonPrice } from '../src/utils/price';
+import { readProductOffers, sellerLabel } from '../src/utils/productOffers';
+import capturedOtherOffers from './fixtures/emag-other-offers.html?raw';
 
 const currentUrl = 'https://www.emag.ro/produs-curent/pd/ABC123/';
 function parseMarkup(markup: string) {
@@ -15,8 +17,177 @@ describe('RON 价格', () => {
     ['1.234,56 Lei', 1234.56], ['1 234,56 RON', 1234.56], ['1\u00a0234,56 lei', 1234.56],
     ['1234.56', 1234.56], ['1,234.56', 1234.56], ['1.234', 1234], ['99,99', 99.99], ['0 Lei', 0],
   ])('解析 %s', (text, amount) => expect(parseRonPrice(text)).toBe(amount));
+  it.each([
+    ['RO', '1.692,96 Lei', 1692.96, 'RON'],
+    ['RO', '1.499,99', 1499.99, 'RON'],
+    ['RO', '97,00', 97, 'RON'],
+    ['BG', '1.234,56 лв.', 1234.56, 'BGN'],
+    ['BG', '1 234,56 BGN', 1234.56, 'BGN'],
+    ['HU', '1 234 567 Ft', 1234567, 'HUF'],
+    ['HU', '97,00 HUF', 97, 'HUF'],
+  ] as const)('按 %s 站点的欧洲格式解析 %s', (_, text, amount, currency) => {
+    expect(parseEmagPrice(text, currency)).toEqual({ amount, currency });
+  });
+  it('DOM 数值属性、币种覆盖和上标分值使用同一价格解析器', () => {
+    const document = new DOMParser().parseFromString(
+      '<div data-current-price="1.692,96" data-currency="RON"></div><p>1.499<sup>,99</sup> Lei</p>', 'text/html');
+    expect(parseElementPrice(document.querySelector('div')!)).toEqual({ amount: 1692.96, currency: 'RON' });
+    expect(parseElementPrice(document.querySelector('p')!)).toEqual({ amount: 1499.99, currency: 'RON' });
+  });
   it.each(['', 'N/A', '-12 Lei', 'Infinity', '100 Lei 90 Lei', '12abc', '1.2.3', '10 99'])('拒绝不合法价格 %s', (text) => {
     expect(parseRonPrice(text)).toBeNull();
+  });
+});
+
+describe('报价区块分类', () => {
+  it('区分全新报价和退货翻新报价，不把翻新低价带入最低全新价', () => {
+    const document = new DOMParser().parseFromString(`
+      <section id="other-offers"><h2>Alte oferte</h2>
+        <article class="offer-row"><span class="seller-name">Magazin Nou</span><p class="product-new-price">1.499,99 Lei</p><span class="offer-delivery">Livrat și facturat de seller</span></article>
+        <article class="offer-row" data-condition="new"><span data-seller-name="Magazin FBE"></span><p class="product-new-price">1.692,96 Lei</p><span data-fbe="true"></span></article>
+      </section>
+      <section id="resigilate"><h2>Produse resigilate</h2>
+        <article class="offer-row"><span class="seller-name">eMAG Resigilate</span><p class="product-new-price">97,00 Lei</p></article>
+      </section>`, 'text/html');
+    const result = readProductOffers(document, currentUrl, 'RON');
+    expect(result.count?.value).toBe(2);
+    expect(result.lowestNew?.value).toEqual({ amount: 1499.99, currency: 'RON' });
+    expect(result.sellers?.value).toMatchObject([{ name: 'Magazin Nou', price: { amount: 1499.99 } }, { name: 'Magazin FBE', price: { amount: 1692.96 } }]);
+    expect(result.sellers?.value[1].delivery).toMatch(/FBE/);
+    expect(result.refurbished?.value).toEqual({ available: true, startingPrice: { amount: 97, currency: 'RON' } });
+  });
+  it('遇到无新卖家、无翻新报价或未知 DOM 时返回空值，零报价保持 0', () => {
+    const document = new DOMParser().parseFromString('<div id="other-offers">Nu există alte oferte</div><section id="resigilate">Nu există produse resigilate</section>', 'text/html');
+    const result = readProductOffers(document, currentUrl, 'RON');
+    expect(result.count?.value).toBe(0);
+    expect(result.refurbished?.value).toEqual({ available: false, startingPrice: null });
+    expect(readProductOffers(new DOMParser().parseFromString('<h1>商品</h1>', 'text/html'), currentUrl, 'RON'))
+      .toMatchObject({ count: null, sellers: null, lowestNew: null, refurbished: null, mixed: false });
+  });
+  it('不将同一报价块内的翻新商品纳入全新最低价', () => {
+    const document = new DOMParser().parseFromString(`
+      <section id="other-offers"><h2>Alte oferte</h2>
+        <article class="offer-row" data-condition="new"><span class="seller-name">新品卖家</span><p class="product-new-price">200 Lei</p></article>
+        <article class="offer-row" data-condition="refurbished"><span class="seller-name">退货翻新</span><p class="product-new-price">1 Lei</p></article>
+      </section>`, 'text/html');
+    const result = readProductOffers(document, currentUrl, 'RON');
+    expect(result.lowestNew?.value.amount).toBe(200);
+    expect(result.refurbished?.value.startingPrice?.amount).toBe(1);
+  });
+  it('从主报价下方 Resigilate 卡片中排除 NOU 原价并解析上标翻新售价', () => {
+    const markup = `
+      <div class="product-highlight"><p class="product-new-price">1.692,96 Lei</p></div>
+      <section class="product-page-resigilate">
+        <span class="badge">Resigilate</span>
+        <div class="original">NOU <span class="offer-price">1.692<sup>,96</sup> Lei</span></div>
+        <p class="product-new-price">1.499<sup>,99</sup> Lei</p>
+      </section>`;
+    const document = new DOMParser().parseFromString(markup, 'text/html');
+    const result = readProductOffers(document, currentUrl, 'RON');
+    expect(result.refurbished?.value).toEqual({ available: true, startingPrice: { amount: 1499.99, currency: 'RON' } });
+    expect(result.lowestNew).toBeNull();
+    expect(parseMarkup(markup).refurbishedOffer).toEqual({ available: true, startingPrice: { amount: 1499.99, currency: 'RON' } });
+  });
+  it('排除主报价 Rate lunare 月供，只从独立 Resigilate 卡片提取实际翻新价', () => {
+    const document = new DOMParser().parseFromString(`
+      <div class="product-page-pricing">
+        <div class="product-highlight"><p class="product-new-price">1.692<sup>,96</sup> Lei</p>
+          <div class="monthly-payment">Rate lunare de la <p class="product-new-price">97,00 Lei</p></div>
+        </div>
+      </div>
+      <article class="offer-card product-resigilate">
+        <span>Resigilate</span><div>NOU <span class="offer-price">1.692<sup>,96</sup> Lei</span></div>
+        <p class="product-new-price difference">Diferență 192,97 Lei</p>
+        <p class="product-new-price voucher">Voucher -15% Extra</p>
+        <div class="sale-price"><p class="product-new-price">1.499<sup>,99</sup> Lei</p></div>
+        <button>Cumpara Resigilat</button>
+      </article>`, 'text/html');
+    expect(readProductOffers(document, currentUrl, 'RON').refurbished?.value)
+      .toEqual({ available: true, startingPrice: { amount: 1499.99, currency: 'RON' } });
+    expect(readProductOffers(document, currentUrl, 'RON').lowestNew).toBeNull();
+  });
+  it('跨报价卡片按卖家名去除评分后缀去重，并保留主卖家最低价与明细', () => {
+    const markup = `
+      <h1 class="page-title">商品</h1>
+      <div class="product-highlight"><p class="product-new-price">1.692<sup>,96</sup> Lei</p>
+        <div class="product-seller">Vândut de <a>eMAG</a> 4.8★</div>
+      </div>
+      <section id="other-offers"><h2>Alta oferta</h2><div class="offer-grid">
+        <article class="price-sort-card"><span class="offer-seller"> eMAG <span>4.8★</span></span><p class="product-new-price">1.692<sup>,96</sup> Lei</p></article>
+        <article class="delivery-sort-card"><span class="offer-seller">eMAG 4.8★</span><p class="product-new-price">1.692<sup>,96</sup> Lei</p></article>
+      </div></section>
+      <a href="#other-offers">Vezi toate ofertele</a>
+      <script>EM.url = {"path":"/produs-curent/pd/ABC123/"};
+        EM.pnk="ABC123";
+        EM.has_multiple_offers=true;
+        EM.offers_count=2;
+        EM.multiple_offers_count=1;</script>`;
+    const result = parseMarkup(markup);
+    expect(result).toMatchObject({ sellerName: 'eMAG', isEmagSeller: true, otherOfferCount: 1,
+      lowestOtherOfferRon: 1692.96, offersCollapsed: true });
+    expect(result.newOfferSellers).toMatchObject([{ name: 'eMAG', price: { amount: 1692.96, currency: 'RON' } }]);
+    expect(result.newOfferSellers).toHaveLength(1);
+  });
+  it('使用真实 Alta oferta HTML 识别同一 eMAG 报价、页面折叠按钮和实际最低价', () => {
+    const markup = `
+      <h1 class="page-title">DeLonghi</h1>
+      <div class="product-highlight">
+        <p class="product-new-price">1.692<sup>,96</sup> Lei</p>
+        <div class="product-seller">Vândut și livrat de: <a>eMAG</a> <span>4.8</span> ★</div>
+      </div>
+      ${capturedOtherOffers}
+      <script>EM.url = {"path":"/produs-curent/pd/ABC123/"};
+        EM.pnk="ABC123";
+        EM.has_multiple_offers=true;
+        EM.offers_count=2;
+        EM.multiple_offers_count=1;</script>`;
+    const product = parseMarkup(markup);
+    expect(product).toMatchObject({ sellerName: 'eMAG', isEmagSeller: true, otherOfferCount: 1,
+      lowestOtherOfferRon: 1692.96, offersCollapsed: true });
+    expect(product.sources.otherOfferCount).toBe('page-data:collapsed-offers');
+    expect(product.newOfferSellers).toHaveLength(1);
+    expect(product.newOfferSellers?.[0]).toMatchObject({ name: 'eMAG', price: { amount: 1692.96, currency: 'RON' } });
+  });
+  it('折叠抽屉出现后增量加入 RIVI GROUP、1748.99 RON 和 Easybox 配送', () => {
+    expect(sellerLabel('RIVI GROUP 5★')).toBe('RIVI GROUP');
+    const document = new DOMParser().parseFromString(`
+      <div class="product-highlight"><p class="product-new-price">1.692<sup>,96</sup> Lei</p>
+        <div class="product-seller">Vândut de <a>eMAG</a></div>
+      </div>${capturedOtherOffers}
+      <script>EM.url = {"path":"/produs-curent/pd/ABC123/"};
+        EM.pnk="ABC123";
+        EM.has_multiple_offers=true;
+        EM.offers_count=2;
+        EM.multiple_offers_count=1;</script>`, 'text/html');
+    const beforeOpen = parseProduct(document, currentUrl);
+    expect(beforeOpen).toMatchObject({ otherOfferCount: 1, offersCollapsed: true, offerDrawerLoaded: null, lowestOtherOfferRon: 1692.96 });
+    expect(beforeOpen.newOfferSellers).toMatchObject([{ name: 'eMAG', sellerType: 'primary', price: { amount: 1692.96 } }]);
+
+    document.body.insertAdjacentHTML('beforeend', `
+      <aside role="dialog" aria-modal="true"><h2>Alte oferte</h2>
+        <article class="drawer-offer"><div><span>Vândut de</span><strong>RIVI GROUP 5★</strong></div>
+          <ul><li>Ridicare non-stop din easybox</li></ul><div class="drawer-price">1.748<sup>,99</sup> Lei</div>
+        </article>
+      </aside>`);
+    const afterOpen = parseProduct(document, currentUrl);
+    expect(afterOpen).toMatchObject({ otherOfferCount: 1, offerDrawerLoaded: true, lowestOtherOfferRon: 1692.96 });
+    expect(afterOpen.newOfferSellers).toHaveLength(2);
+    expect(afterOpen.newOfferSellers?.[1]).toMatchObject({
+      name: 'RIVI GROUP', sellerType: 'third-party', price: { amount: 1748.99, currency: 'RON' },
+    });
+    expect(afterOpen.newOfferSellers?.[1].delivery).toMatch(/easybox/i);
+    expect(afterOpen.newOfferSellers?.map((seller) => seller.price?.amount)).toEqual([1692.96, 1748.99]);
+  });
+  it('把当前唯一主卖家和折叠的 Vezi toate ofertele 入口分别记录', () => {
+    const product = parseMarkup(`
+      <div class="product-highlight"><p class="product-new-price">100 Lei</p><div class="product-seller">Vândut de <a>eMAG</a></div></div>
+      <a href="#other-offers">Vezi toate ofertele</a>
+      <script>EM.url = {"path":"/produs-curent/pd/ABC123/"};
+        EM.pnk="ABC123";
+        EM.has_multiple_offers=false;
+        EM.offers_count=1;
+        EM.multiple_offers_count=0;</script>`);
+    expect(product).toMatchObject({ otherOfferCount: 0, offersCollapsed: true, sellerName: 'eMAG' });
   });
 });
 
@@ -27,6 +198,13 @@ describe('当前商品解析', () => {
     expect(isProductUrl('https://evil.test/produs/pd/ABC123/')).toBe(false);
     expect(isProductUrl('https://www.emag.ro.evil.test/produs/pd/ABC123/')).toBe(false);
     expect(isProductUrl('javascript:alert(1)')).toBe(false);
+  });
+  it('读取商品总评分、总评论数和买家推荐率', () => {
+    expect(parseMarkup(`
+      <div class="feedback-rating-2">
+        <a class="rating-text" href="#reviews-section">4.32 <span>(305 review-uri)</span></a>
+        <a class="positive-reviews"><strong>81%</strong> clienti eMAG recomanda produsul</a>
+      </div>`).productRating).toEqual({ score: 4.32, reviewCount: 305, recommendationPercent: 81 });
   });
 
   it.each(['https://www.emag.bg', 'https://emag.hu'])('支持 %s 商品页并避免把本币当作 RON', (origin) => {

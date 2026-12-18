@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseProduct } from '../src/utils/productParser';
 import { ProductFreshness } from '../src/content/productFreshness';
+import { parseReviewDate, readReviewActivity } from '../src/utils/productReviews';
 import capturedHtml from './fixtures/emag-columbia.html?raw';
 
 const url = 'https://www.emag.ro/produs/pd/ABC123/';
@@ -26,6 +27,31 @@ describe('真实页面回归与身份匹配的报价数据', () => {
     const canonical = document.querySelector('link[rel="canonical"]')!.getAttribute('href')!;
     const mainImage = document.querySelector('#product-gallery [data-ph-id="image-0"] a')!.getAttribute('href');
     expect(parseProduct(document, canonical).imageUrl).toBe(mainImage);
+  });
+
+  it('真实商品页面的当前报价 Genius 徽标可见，未加载的评论列表保持未知', () => {
+    const document = documentOf(capturedHtml);
+    const canonical = document.querySelector('link[rel="canonical"]')!.getAttribute('href')!;
+    const product = parseProduct(document, canonical);
+    expect(product.isGenius).toBe(true);
+    expect(product.reviewActivity).toBeNull();
+  });
+
+  it('三站评论日期、0评论和折叠评论均降级展示', () => {
+    for (const [domain, text] of [['ro', '28 Oct 2026'], ['bg', '28.10.2026 г.'], ['hu', '2026. október 28.']] as const) {
+      expect(parseReviewDate(text)).toBe(Date.UTC(2026, 9, 28));
+      const document = documentOf(`<section class="reviews-section"><h2>Recenzii (1 review-uri)</h2>
+        <article class="product-review-item" data-id="1"><time>${text}</time></article>
+      </section>`);
+      const activity = readReviewActivity(document, `https://www.emag.${domain}/product/pd/ABC123/`, domain.toUpperCase() as 'RO' | 'BG' | 'HU', Date.now());
+      expect(activity.value).toMatchObject({ latestDate: '2026-10-28', incomplete: false });
+      expect(parseProduct(document, `https://www.emag.${domain}/product/pd/ABC123/`).reviewActivity)
+        .toMatchObject({ latestDate: '2026-10-28', recentCount: expect.any(Number), incomplete: false });
+    }
+    const empty = parseProduct(documentOf('<section class="reviews-section">Nu există review-uri</section>'), url);
+    expect(empty.reviewActivity).toEqual({ latestDate: null, recentCount: 0, incomplete: false });
+    const collapsed = parseProduct(documentOf('<section class="reviews-section collapse"><h2>Recenzii (1 review-uri)</h2><article class="product-review-item"><time>28 Oct 2026</time></article></section>'), url);
+    expect(collapsed.reviewActivity).toMatchObject({ latestDate: null, recentCount: null, incomplete: true });
   });
 
   it('明确的其他报价数与总报价数相互一致时可兜底', () => {
@@ -64,10 +90,11 @@ describe('真实页面回归与身份匹配的报价数据', () => {
   it('页内切换不沿用旧商品计数，身份更新后相同计数仍可读取', () => {
     const document = documentOf(`<script>${state()}</script>`);
     const freshness = new ProductFreshness();
-    expect(freshness.accept(parseProduct(document, url), document).otherOfferCount).toBe(0);
+    expect(freshness.accept(document, url).otherOfferCount).toBe(0);
     const next = 'https://www.emag.ro/next/pd/NEW999/';
-    expect(freshness.accept(parseProduct(document, next), document).otherOfferCount).toBeNull();
+    expect(freshness.accept(document, next).otherOfferCount).toBeNull();
     document.querySelector('script')!.textContent = state({ pnk: 'NEW999' }, next);
-    expect(freshness.accept(parseProduct(document, next), document).otherOfferCount).toBe(0);
+    expect(parseProduct(document, next)).toMatchObject({ otherOfferCount: 0 });
+    expect(freshness.accept(document, next).otherOfferCount).toBe(0);
   });
 });

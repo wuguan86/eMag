@@ -41,23 +41,23 @@ describe('类目、品牌与其他报价', () => {
   it('换品后不沿用旧品牌、面包屑及最低其他报价', () => {
     const document = documentOf('<h1>旧商品</h1><span itemprop="brand">OEM</span><ol class="breadcrumb"><li>Fashion</li></ol><div id="other-offers"><p class="product-new-price">50 Lei</p></div>');
     const freshness = new ProductFreshness();
-    freshness.accept(parseProduct(document, url), document);
+    freshness.accept(document, url);
     const nextUrl = 'https://www.emag.ro/next/pd/NEXT123/';
-    const next = freshness.accept(parseProduct(document, nextUrl), document);
+    const next = freshness.accept(document, nextUrl);
     expect(next).toMatchObject({ brandName: null, breadcrumbs: null, lowestOtherOfferRon: null });
     document.querySelector('[itemprop="brand"]')!.outerHTML = '<span itemprop="brand">OEM</span>';
-    expect(freshness.accept(parseProduct(document, nextUrl), document).brandName).toBe('OEM');
+    expect(freshness.accept(document, nextUrl).brandName).toBe('OEM');
   });
 
   it('换品后更新无关表格或库存，不足以确认旧品牌和旧最低价属于新商品', () => {
     const document = documentOf('<table><tr><th>Brand</th><td>OEM</td></tr></table><div id="other-offers"><span class="stock">有货</span><p class="product-new-price">50 Lei</p></div>');
     const freshness = new ProductFreshness();
-    freshness.accept(parseProduct(document, url), document);
+    freshness.accept(document, url);
     const nextUrl = 'https://www.emag.ro/next/pd/NEXT123/';
-    freshness.accept(parseProduct(document, nextUrl), document);
+    freshness.accept(document, nextUrl);
     document.querySelector('table')!.insertAdjacentHTML('beforeend', '<tr><td>Weight</td><td>10</td></tr>');
     document.querySelector('.stock')!.textContent = '缺货';
-    expect(freshness.accept(parseProduct(document, nextUrl), document)).toMatchObject({ brandName: null, lowestOtherOfferRon: null });
+    expect(freshness.accept(document, nextUrl)).toMatchObject({ brandName: null, lowestOtherOfferRon: null });
   });
 
   it('不读取其他商品的报价链接或链接内已删除的历史价格', () => {
@@ -68,11 +68,11 @@ describe('类目、品牌与其他报价', () => {
   it('入口最低价的证据不包含同一链接内的库存文字', () => {
     const document = documentOf('<a href="#other-offers">Alte 2 oferte de la 50 Lei <span class="stock">有货</span></a>');
     const freshness = new ProductFreshness();
-    freshness.accept(parseProduct(document, url), document);
+    freshness.accept(document, url);
     const nextUrl = 'https://www.emag.ro/next/pd/NEXT123/';
-    freshness.accept(parseProduct(document, nextUrl), document);
+    freshness.accept(document, nextUrl);
     document.querySelector('.stock')!.textContent = '缺货';
-    expect(freshness.accept(parseProduct(document, nextUrl), document).lowestOtherOfferRon).toBeNull();
+    expect(freshness.accept(document, nextUrl).lowestOtherOfferRon).toBeNull();
   });
 
   it('结构化面包屑读取meta的content属性', () => {

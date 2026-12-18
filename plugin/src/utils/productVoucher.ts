@@ -1,7 +1,8 @@
-import { findProductNodes, isCurrentProductNode } from './selectors';
+import { buyBoxSelector, findProductNodes, isCurrentProductNode } from './selectors';
+import { offerKind } from './productOffers';
 import { parseVoucherLabel } from './voucher';
 
-const pricingScope = ':is(.product-highlight, .product-page-pricing, .product-buy-box, [data-product-buy-box])';
+const pricingScope = `:is(${buyBoxSelector})`;
 const dedicatedVoucher = '[data-product-voucher], [data-voucher-label], .product-voucher, [data-source="voucher_badge"], .vcr-voucher-placeholder';
 const voucherSelectors = [
   dedicatedVoucher,
@@ -15,13 +16,13 @@ export function readProductVoucher(document: Document, url: string) {
   type VoucherEvidence = { value: NonNullable<ReturnType<typeof parseVoucherLabel>>; node: Element };
   let best: VoucherEvidence | null = null;
   for (const node of new Set(findProductNodes(document, voucherSelectors, url))) {
-    if (node.closest(excludedVoucherText)) continue;
+    if (node.closest(excludedVoucherText) || offerKind(node)) continue;
     const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
     const parts: string[] = [];
     let previousBlock: Element | null = null;
     while (walker.nextNode()) {
       const parent = walker.currentNode.parentElement;
-      if (!parent || parent.closest(excludedVoucherText) || !isCurrentProductNode(parent)) continue;
+      if (!parent || parent.closest(excludedVoucherText) || !isCurrentProductNode(parent) || offerKind(parent)) continue;
       const linkText = parent.closest('a')?.textContent?.trim() ?? '';
       if (/^salveaz[ăa]\s+voucher(?:ul)?$/i.test(linkText)) continue;
       // 保留段落间隔，同时保持价格整数和上标小数相连。

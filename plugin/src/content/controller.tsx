@@ -1,6 +1,6 @@
 import { createRoot, type Root } from 'react-dom/client';
 import type { ProductSnapshot } from '../types';
-import { isProductUrl, parseProduct } from '../utils/productParser';
+import { isProductUrl } from '../utils/productParser';
 import { Drawer } from './Drawer';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { ProductFreshness } from './productFreshness';
@@ -30,7 +30,7 @@ export function startProductObserver(stylesheet: string) {
     if (changedProduct) { snapshot = null; fingerprint = ''; warnings.clear(); reporter.reset(); }
     lastUrl = url;
     try {
-      snapshot = freshness.accept(parseProduct(document, url), document);
+      snapshot = freshness.accept(document, url);
       reporter.update(snapshot);
       const currentFingerprint = JSON.stringify({ ...snapshot, capturedAt: 0 });
       if (currentFingerprint === fingerprint && host?.isConnected) return;
@@ -57,7 +57,10 @@ export function startProductObserver(stylesheet: string) {
     if (records.some((record) => record.target !== document.documentElement || [...record.addedNodes].some((node) => node !== host))) schedule();
   });
   observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true,
-    attributeFilter: ['src', 'srcset', 'data-src', 'data-srcset', 'data-zoom-image', 'data-large-image', 'data-original', 'href', 'content', 'data-price', 'data-current-price', 'alt', 'data-brand-name', 'data-voucher-label', 'data-promotion-label', 'hidden', 'aria-hidden'] });
+    attributeFilter: ['src', 'srcset', 'data-src', 'data-srcset', 'data-zoom-image', 'data-large-image', 'data-original', 'href', 'content', 'data-price', 'data-current-price', 'alt',
+      'data-brand-name', 'data-voucher-label', 'data-promotion-label', 'hidden', 'aria-hidden', 'class', 'style', 'open', 'aria-expanded', 'aria-busy',
+      'datetime', 'data-review-date', 'data-review-count', 'data-genius', 'data-genius-eligible', 'data-new-offer-count', 'data-offer-count', 'data-offer-price',
+      'data-offer-condition', 'data-condition', 'data-resealed', 'data-resigilate', 'data-currency', 'data-price-currency', 'data-fbe', 'data-fulfillment', 'data-delivery-label'] });
   const interval = setInterval(() => { if (!document.hidden && location.href !== lastUrl) parseCurrent(); }, 1000);
   window.addEventListener('popstate', parseCurrent);
   window.addEventListener('pageshow', parseCurrent);

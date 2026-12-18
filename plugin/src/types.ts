@@ -2,7 +2,15 @@ import type { materialOptions } from './utils/gpsrMaterials';
 
 export type ProductField = 'title' | 'imageUrl' | 'priceRon' | 'sellerName' | 'otherOfferCount';
 export type ProductMetadataField = 'brandName' | 'breadcrumbs' | 'lowestOtherOfferRon';
-export type ProductDataField = ProductField | ProductMetadataField | 'voucher';
+export type ProductDataField = ProductField | ProductMetadataField | 'voucher' | 'pagePrice' | 'isGenius'
+  | 'reviewActivity' | 'productRating' | 'newOfferSellers' | 'lowestNewOffer' | 'offersCollapsed' | 'offerDrawerLoaded' | 'refurbishedOffer';
+
+export type EmagCurrency = 'RON' | 'BGN' | 'HUF' | 'EUR';
+export interface EmagPrice { amount: number; currency: EmagCurrency }
+export interface EmagOfferSeller { name: string | null; price: EmagPrice | null; delivery: string | null; sellerType?: 'primary' | 'third-party' }
+export interface EmagReviewActivity { latestDate: string | null; recentCount: number | null; incomplete: boolean }
+export interface EmagProductRating { score: number | null; reviewCount: number | null; recommendationPercent: number | null }
+export interface EmagRefurbishedOffer { available: boolean; startingPrice: EmagPrice | null }
 
 export interface ProductVoucher {
   label: string;
@@ -22,6 +30,15 @@ export interface ProductSnapshot {
   brandName: string | null;
   breadcrumbs: string[] | null;
   lowestOtherOfferRon: number | null;
+  pagePrice?: EmagPrice | null;
+  isGenius?: boolean | null;
+  reviewActivity?: EmagReviewActivity | null;
+  productRating?: EmagProductRating | null;
+  newOfferSellers?: EmagOfferSeller[] | null;
+  lowestNewOffer?: EmagPrice | null;
+  offersCollapsed?: boolean | null;
+  offerDrawerLoaded?: boolean | null;
+  refurbishedOffer?: EmagRefurbishedOffer | null;
   voucher?: ProductVoucher | null;
   sources: Partial<Record<ProductDataField, string>>;
   missingFields: ProductField[];

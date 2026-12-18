@@ -6,6 +6,8 @@ import { isNonnegative, isNullableNonnegative, useLocalValue } from '../storage/
 import { NumberField, Section } from './Fields';
 import { EasyboxFields } from './EasyboxFields';
 import { ProfitResultCard } from './ProfitResultCard';
+import { ProductSignals } from './ProductSignals';
+import { formatPagePrice } from '../utils/productSignals';
 import { useProfitVat } from './useProfitVat';
 import { isAwaitingProductContent } from '../utils/productStatus';
 import { downloadBlob, fetchJpegImage } from '../utils/imageDownload';
@@ -50,6 +52,7 @@ export function ProfitCalculator({ product }: { product: ProductSnapshot }) {
   const [imageStatus, setImageStatus] = useState<'idle' | 'preparing' | 'ready' | 'error'>('idle');
   const [imageError, setImageError] = useState('');
   const priceRon = saleOverride ?? product.priceRon;
+  const pagePrice = product.pagePrice ?? (product.priceRon === null ? null : { amount: product.priceRon, currency: 'RON' as const });
   const voucherPriceRon = resolveVoucherPriceRon(product.priceRon ?? manualVoucherBase, product.voucher ?? null);
   const awaitingContent = isAwaitingProductContent(product);
   const invalidCost = Object.entries(invalid).some(([key, value]) => value && (key !== 'weight' || shippingMode === 'weight'));
@@ -98,13 +101,14 @@ export function ProfitCalculator({ product }: { product: ProductSnapshot }) {
     <Section title="当前商品" detail={awaitingContent ? '等待页面内容' : product.missingFields.length ? '解析不全' : '已读取页面'}>
       <div className="product-summary">
         {product.imageUrl ? <img className="product-image" src={product.imageUrl} alt="商品主图" referrerPolicy="no-referrer"/> : <div className="product-image placeholder"><ImageOff size={24}/></div>}
-        <div className="product-copy"><h3>{product.title ?? '未读取到商品标题'}</h3><div className="price">{product.priceRon?.toFixed(2) ?? '—'} <small>RON</small></div></div>
+        <div className="product-copy"><h3>{product.title ?? '未读取到商品标题'}</h3><div className="price">{pagePrice ? formatPagePrice(pagePrice) : '暂无'}</div>
+          <span className={product.isGenius === true ? 'badge blue' : 'badge'}>{product.isGenius == null ? 'Genius 资格暂无' : product.isGenius ? 'Genius' : '非 Genius'}</span>
+        </div>
       </div>
       <dl className="facts"><div><dt>类目</dt><dd>{product.breadcrumbs?.join(' / ') ?? '未识别'}</dd></div><div><dt>品牌</dt><dd>{product.brandName ?? '品牌未识别'}</dd></div>
         <div><dt>销售方</dt><dd>{product.sellerName ?? '未识别'}</dd></div>
-        <div><dt>其他报价</dt><dd>{product.otherOfferCount ?? '未识别'}</dd></div>
-        {product.lowestOtherOfferRon !== null && product.lowestOtherOfferRon !== undefined && <div><dt>报价试算</dt><dd><button className="text-button"
-          onClick={() => applySalePrice(product.lowestOtherOfferRon)}>最低报价: {product.lowestOtherOfferRon.toFixed(2)} RON · 点击填入</button></dd></div>}</dl>
+        <ProductSignals product={product} onApplyPrice={applySalePrice}/>
+      </dl>
       <div className="risk-badges">
         {product.isEmagSeller === true && <span className="badge red">eMAG 自营（跟卖高风险）</span>}
         {product.brandName && <span className={`badge ${whiteLabel ? 'green' : 'orange'}`}>{whiteLabel ? '白牌/OEM，可评估跟卖' : `品牌商品（${product.brandName}），跟卖需品牌授权`}</span>}

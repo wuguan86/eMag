@@ -65,6 +65,7 @@ try {
   assert.match(facts, /Sport & Travel/);
   assert.ok(!facts.includes('未识别'), facts);
   await page.getByText('eMAG 自营（跟卖高风险）', { exact: true }).waitFor();
+  await page.getByText('Genius', { exact: true }).waitFor();
   await page.getByText('品牌商品（Columbia），跟卖需品牌授权', { exact: true }).waitFor();
   assert.equal(await page.locator('.product-image').getAttribute('src'), originalImage);
   assert.equal(await page.locator('#emag-seller-toolkit-root').count(), 1);
@@ -127,7 +128,7 @@ try {
   // 模拟站内换品：旧脚本仍在时计数须清空；新商品身份就绪后可接受相同零值。
   await page.evaluate(() => { history.pushState({}, '', '/next/pd/NEW999/'); window.dispatchEvent(new PopStateEvent('popstate')); });
   await page.getByText('未读取到商品标题', { exact: true }).waitFor();
-  await page.locator('.facts > div:last-child > dd').filter({ hasText: '未识别' }).waitFor();
+  await page.locator('.new-offer-count').filter({ hasText: '第三方跟卖数 暂无' }).waitFor();
   await page.evaluate(() => {
     document.querySelector('h1').textContent = '商品切换验证';
     for (const script of document.scripts) {
@@ -136,7 +137,7 @@ try {
       }
     }
   });
-  await page.waitForFunction(() => document.querySelector('#emag-seller-toolkit-root')?.shadowRoot?.querySelector('.facts > div:last-child > dd')?.textContent === '0');
+  await page.waitForFunction(() => document.querySelector('#emag-seller-toolkit-root')?.shadowRoot?.querySelector('.new-offer-count')?.textContent === '第三方跟卖数 0 家');
   assert.deepEqual(failures, [], '保存页面回放出现未处理异常');
   await writeFile(path.join(output, 'saved-page-check.json'), JSON.stringify({ capturePath, productUrl, priceRon: 159.99,
     sellerName: 'eMAG', otherOfferCount: 0, originalImage, unhandledErrors: failures,
