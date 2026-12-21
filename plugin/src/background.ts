@@ -61,8 +61,10 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, respond) => {
       respond({ ok: false, error: '隐私说明请求来源无效。' });
       return;
     }
-    // 从后台打开固定的本地说明页，保证商品页的 Shadow DOM 入口也能访问扩展资源。
-    void chrome.tabs.create({ url: chrome.runtime.getURL('privacy.html') })
+    const policyUrl = import.meta.env.VITE_PRIVACY_POLICY_URL?.trim()
+      || chrome.runtime.getURL('privacy.html');
+    // 目标来自构建配置，正式包会打开公开 HTTPS 政策，开发包保留本地说明回退。
+    void chrome.tabs.create({ url: policyUrl })
       .then(() => respond({ ok: true }), () => respond({ ok: false, error: '无法打开隐私说明。' }));
     return true;
   }

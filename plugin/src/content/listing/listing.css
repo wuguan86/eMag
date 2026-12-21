@@ -36,7 +36,7 @@ button:disabled { opacity: .55; cursor: default; }
 .primary { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 650; }
 .primary:hover:not(:disabled) { background: #104aa9; }
 .primary:disabled { background: var(--blue); }
-.dock { position: fixed; top: 50%; right: 0; transform: translateY(-50%); pointer-events: none; }
+.dock { position: fixed; top: 40%; right: 0; pointer-events: none; }
 .launcher {
   display: flex;
   align-items: center;

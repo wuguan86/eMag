@@ -1,0 +1,85 @@
+# eMAG 卖家工具箱官网
+
+独立的静态站点，使用 Vite、React、TypeScript 和 Lucide。首页和隐私政策分别构建为 `dist/index.html` 与 `dist/privacy.html`。其中 `privacy.html` 是官网和 Chrome 商店共用的唯一完整公开政策，插件入口也直接打开此地址。网站不连接扩展后台或 GPSR API。
+
+## 本地开发
+
+```powershell
+npm ci
+npm run dev
+```
+
+浏览器打开 Vite 输出的本地地址。安装按钮默认指向插件的 Chrome 应用商店详情页。如需更换地址，可在 `.env.local` 中设置，字段示例见 `.env.example`。
+
+```dotenv
+VITE_CHROME_STORE_URL=https://chromewebstore.google.com/detail/fmmgoccclamilkekkclfbfkladoejdgm?utm_source=item-share-cb
+VITE_SUPPORT_EMAIL=591004761@qq.com
+```
+
+商店地址须使用 HTTPS。留空或无效时，安装按钮使用默认详情页地址。邮箱默认采用上架资料中的公开支持邮箱。官网内的隐私政策链接统一指向同目录的 `./privacy.html`。发布前应核实云平台、网络接入层和模型服务的实际保存规则。
+
+## 检查与构建
+
+```powershell
+npm run test
+npm run lint
+npm run typecheck
+npm run build
+```
+
+构建结果位于 `dist/`。官网未引入第三方统计、账号系统或后端接口。中文页面使用系统字体，不依赖远程字体 CDN。
+
+## Nginx 静态发布
+
+将本项目构建产生的 `dist/` 中全部文件上传到官网目录，例如 `/var/www/emag-site/`。这会让官网政策接管现有的 `/privacy.html` 地址；插件发布包里的同名摘要页不得另外覆盖它。以下配置需要替换域名和 HTTPS 证书路径，证书可由现有 ACME 工具签发。
+
+```nginx
+server {
+    listen 443 ssl http2;
+    server_name example.com www.example.com;
+    root /var/www/emag-site;
+    index index.html;
+
+    ssl_certificate     /etc/letsencrypt/live/example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/example.com/privkey.pem;
+
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy strict-origin-when-cross-origin always;
+    add_header X-Frame-Options DENY always;
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
+
+    location = / {
+        expires -1;
+        try_files /index.html =404;
+    }
+
+    location = /privacy.html {
+        expires -1;
+        try_files $uri =404;
+    }
+
+    location /assets/ {
+        expires 1y;
+        try_files $uri =404;
+    }
+
+    location / {
+        try_files $uri =404;
+    }
+}
+
+server {
+    listen 80;
+    server_name example.com www.example.com;
+    return 301 https://$host$request_uri;
+}
+```
+
+验证并重载 Nginx 前运行 `nginx -t`。确认 `/` 和 `/privacy.html` 返回 200，响应包含 HTTPS 安全头，安装按钮指向配置的商店地址。GPSR API 仍由 `emag.toutouapp.cn` 独立提供，不要将模型密钥写入官网环境变量或静态文件。
+
+## 发布前核对
+
+- 配置并验证真实 Chrome 应用商店商品链接。
+- 核实运营主体、支持邮箱、模型供应商、日志保留策略和第三方平台条款。
+- 在 Chrome 应用商店开发者后台填写官网隐私政策的公开 HTTPS 地址。
+- 使用真实域名配置 DNS、证书和 Nginx，再验证桌面与手机浏览器访问。

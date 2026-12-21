@@ -23,6 +23,10 @@
 .feedback-email a { color: #1d4ed8; text-decoration: underline; }
 .feedback-copy { flex-shrink: 0; padding: 2px 7px; border-radius: 4px; background: #eef3ff; color: #1d4ed8 !important; font-size: 11px !important; }
 .feedback-copy:hover { background: #dfe9ff; }
+.feedback-wechat { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; padding: 10px; border: 1px solid #e1e9f7; border-radius: 7px; background: #f8faff; }
+.feedback-wechat-qr { display: block; width: 136px; max-width: 100%; height: auto; padding: 8px; border: 1px solid #e1e9f7; border-radius: 6px; background: #fff; }
+.feedback-wechat-info { display: flex; flex: 1 1 104px; min-width: 0; flex-direction: column; align-items: flex-start; gap: 6px; color: #526079; font-size: 11px; }
+.feedback-wechat-info strong { color: #23344e; font-size: 13px; font-variant-numeric: tabular-nums; }
 .gpsr-label-tab { height: 100%; display: flex; flex-direction: column; overflow: hidden; }
 .gpsr-label-content { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .gpsr-label-content > .section { padding: 16px 20px; scroll-margin-top: 42px; }

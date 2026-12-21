@@ -1,4 +1,4 @@
-# 1.1.1 上架与打包说明
+# 1.1.2 上架与打包说明
 
 ## 已接入的公开资料
 
@@ -19,7 +19,7 @@ npm run package
 npm run test:release
 ~~~
 
-打包流程会重新运行单元测试、lint 和生产构建，校验清单版本、图标、页面、共享模块、懒加载资源、隐私说明和许可，再生成 `release/eMAG-seller-toolkit-1.1.1-YYYYMMDD.zip`。ZIP 资源统一使用 `/`，`manifest.json` 位于根目录。只读取 `dist` 的产物，拒绝将源码、测试、环境文件、source map 和本地服务权限混入正式包。
+打包流程会重新运行单元测试、lint 和生产构建，校验清单版本、图标、页面、共享模块、懒加载资源、隐私说明和许可，再生成 `release/eMAG-seller-toolkit-1.1.2-YYYYMMDD.zip`。ZIP 资源统一使用 `/`，`manifest.json` 位于根目录。只读取 `dist` 的产物，拒绝将源码、测试、环境文件、source map 和本地服务权限混入正式包。
 
 `npm run test:release` 会实际解压生成的 ZIP，使用独立浏览器配置加载该目录，验证隐私入口、商品解析、保存、PDF/PNG 导出以及保存商品页面到模拟 1688 搜索页面的图片流程。测试页面与测试 PDF 使用样例资料。
 
@@ -41,8 +41,8 @@ npm run package:verify -- release/eMAG-seller-toolkit-1.1.1-20261125.zip
 
 ## 发布前还需运营方完成
 
-1. 确定公开 HTTPS 隐私政策地址。构建生成的 `dist/privacy.html`、`dist/THIRD_PARTY_NOTICES.html` 与 `dist/THIRD_PARTY_NOTICES.txt` 应一起上传到公开网站的相同目录。隐私页链接打开排版后的许可页，页面保留原始许可文本下载入口。
-2. 将该政策地址写入 `.env.local` 的 `VITE_PRIVACY_POLICY_URL`，重新执行 `npm run package`。检查公开页面中的运营主体、模型供应商和实际生效的日志政策。
+1. 官网 `website` 项目中的 `privacy.html` 是 Chrome 商店和官网共用的唯一完整公开政策。插件 ZIP 内的 `dist/privacy.html` 是开发或离线时的简明摘要，不要上传它覆盖官网同名文件。插件构建生成的 `THIRD_PARTY_NOTICES.html` 与 `THIRD_PARTY_NOTICES.txt` 可单独上传到公开网站同目录，供开源许可查阅。
+2. 将 `https://emag.toutouapp.cn/privacy.html` 写入 `.env.local` 的 `VITE_PRIVACY_POLICY_URL`，重新执行 `npm run package`。检查官网政策中的运营主体、模型供应商和实际生效的日志政策，并确认官网首页与 Chrome 商店均使用该地址。
 3. 更新并重新部署 `admin` 服务，使新增的 30 天日志轮转与清理逻辑生效。应用日志目录默认为 `admin/logs`，Docker 中为 `/app/logs`，可通过 `SERVICE_LOG_DIRECTORY` 指定。部署日志说明见 `admin/README.md`。
 4. 核实云平台、Nginx 或其他接入层已有的日志，以及阿里云账户实际使用地域、数据保存及训练相关配置。自有服务的清理仅覆盖应用日志目录下按日命名的 `gpsr-YYYY-MM-DD.log`。
 5. 在商店开发者后台填写开发者资料、商品说明、支持邮箱、隐私政策链接、权限用途、数据处理披露，准备截图及审核操作说明，并进行真实站点回归。

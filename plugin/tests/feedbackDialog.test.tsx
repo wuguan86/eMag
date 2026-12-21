@@ -37,3 +37,21 @@ it('剪贴板拒绝访问时提示手动复制，不显示成功状态', async (
   await waitFor(() => expect(screen.getByRole('status').textContent).toContain('请手动复制邮箱'));
   expect(screen.getByRole('button', { name: '复制' })).toBeTruthy();
 });
+
+it('展示微信二维码，复制微信号失败时可提示手动复制并重试', async () => {
+  const writeText = vi.fn().mockRejectedValueOnce(new Error('访问被拒绝')).mockResolvedValue(undefined);
+  vi.stubGlobal('navigator', { clipboard: { writeText } });
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  render(<FeedbackDialog onClose={() => {}} showWechat/>);
+
+  expect(screen.getByRole('img', { name: '微信联系二维码' })).toBeTruthy();
+  expect(screen.getByText('18271482706')).toBeTruthy();
+  const copyWechat = screen.getByRole('button', { name: '复制微信号' });
+  fireEvent.click(copyWechat);
+  await waitFor(() => expect(screen.getByRole('status').textContent).toContain('请手动复制微信号'));
+  fireEvent.click(copyWechat);
+  await waitFor(() => expect(copyWechat.textContent?.trim()).toBe('已复制'));
+  expect(screen.getByRole('status').textContent).toBe('');
+  expect(writeText).toHaveBeenCalledWith('18271482706');
+  expect(screen.getByRole('button', { name: /^复制$/ })).toBeTruthy();
+});

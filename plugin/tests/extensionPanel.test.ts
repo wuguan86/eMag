@@ -37,7 +37,7 @@ describe('工具栏侧边栏入口', () => {
     expect(openPanel).toHaveBeenCalledWith({ tabId: 8 });
   });
 
-  it('隐私入口只接受本扩展来源并始终打开固定说明页', async () => {
+  it('隐私入口只接受本扩展来源并打开构建配置的公开政策', async () => {
     const create = vi.fn(async () => ({}));
     let handleMessage: ((message: unknown, sender: chrome.runtime.MessageSender, respond: (value: unknown) => void) => unknown) | undefined;
     vi.stubGlobal('chrome', {
@@ -46,12 +46,13 @@ describe('工具栏侧边栏入口', () => {
       sidePanel: { setPanelBehavior: vi.fn(async () => undefined) },
       action: { onClicked: { addListener: vi.fn() } }, tabs: { create },
     });
+    vi.stubEnv('VITE_PRIVACY_POLICY_URL', 'https://emag.toutouapp.cn/privacy.html');
     await import('../src/background');
     const respond = vi.fn();
     const message = { type: 'OPEN_PRIVACY_PAGE', url: 'https://untrusted.example/' };
     expect(handleMessage?.(message, { id: 'test-extension', url: 'https://www.emag.ro/product/pd/ABC/' }, respond)).toBe(true);
     await vi.waitFor(() => expect(respond).toHaveBeenCalledWith({ ok: true }));
-    expect(create).toHaveBeenCalledWith({ url: 'chrome-extension://test-extension/privacy.html' });
+    expect(create).toHaveBeenCalledWith({ url: 'https://emag.toutouapp.cn/privacy.html' });
     create.mockClear();
     for (const sender of [
       { id: 'other-extension', url: 'https://www.emag.ro/product/pd/ABC/' },

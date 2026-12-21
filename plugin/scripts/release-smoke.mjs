@@ -50,26 +50,24 @@ try {
   const policyEvent = context.waitForEvent('page');
   await popup.getByRole('button', { name: '隐私与数据', exact: true }).click();
   const policy = await policyEvent;
-  await policy.waitForURL(extensionOrigin + '/privacy.html');
-  await expect(policy.getByRole('heading', { name: '隐私与数据说明', exact: true })).toBeVisible();
-  await expect(policy.locator('body')).toContainText('合作的 AI 模型服务');
-  await expect(policy.getByRole('link', { name: '查看运营方公开隐私政策' })).toHaveAttribute('href', /^https:\/\//);
+  await policy.waitForURL('https://emag.toutouapp.cn/privacy.html');
+  await expect(policy.getByRole('heading', { name: '隐私政策', exact: true })).toBeVisible();
+  await expect(policy.locator('body')).toContainText('qwen3.8-flash');
   await policy.setViewportSize({ width: 432, height: 700 });
   assert.equal(await policy.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, '隐私说明在窄窗口应完整显示');
   await policy.screenshot({ path: path.join(output, 'privacy.png'), fullPage: true });
-  await policy.setViewportSize({ width: 1440, height: 1000 });
-  // 验证隐私页按钮打开排版后的许可页，原始文本仍保留下载入口。
-  await policy.getByRole('link', { name: '查看第三方许可与资产来源' }).click();
-  await policy.waitForURL(extensionOrigin + '/THIRD_PARTY_NOTICES.html');
-  await expect(policy.getByRole('heading', { name: '第三方许可与资产来源', exact: true })).toBeVisible();
-  await expect(policy.locator('body')).toContainText('The Noto Project Authors');
-  await expect(policy.locator('body')).toContainText('Johan Lindell');
-  await expect(policy.locator('body')).toContainText('许可与版权');
-  const firstLicense = policy.locator('.license-details').first();
+  // 第三方许可页面独立保留在扩展包中，不再与公开隐私政策耦合。
+  const notices = await context.newPage();
+  await notices.goto(extensionOrigin + '/THIRD_PARTY_NOTICES.html');
+  await expect(notices.getByRole('heading', { name: '第三方许可与资产来源', exact: true })).toBeVisible();
+  await expect(notices.locator('body')).toContainText('The Noto Project Authors');
+  await expect(notices.locator('body')).toContainText('Johan Lindell');
+  await expect(notices.locator('body')).toContainText('许可与版权');
+  const firstLicense = notices.locator('.license-details').first();
   await firstLicense.locator('summary').click();
   await expect(firstLicense).toContainText('Permission is hereby granted');
-  await expect(policy.getByRole('link', { name: '下载原始许可文本' })).toHaveAttribute('href', 'THIRD_PARTY_NOTICES.txt');
-  await policy.screenshot({ path: path.join(output, 'third-party-notices.png'), fullPage: true });
+  await expect(notices.getByRole('link', { name: '下载原始许可文本' })).toHaveAttribute('href', 'THIRD_PARTY_NOTICES.txt');
+  await notices.screenshot({ path: path.join(output, 'third-party-notices.png'), fullPage: true });
 
   await context.route('https://www.emag.ro/**', (route) => route.fulfill({
     contentType: 'text/html; charset=utf-8',
@@ -84,8 +82,8 @@ try {
   const productPolicyEvent = context.waitForEvent('page');
   await product.getByRole('button', { name: '隐私与数据', exact: true }).click();
   const productPolicy = await productPolicyEvent;
-  await productPolicy.waitForURL(extensionOrigin + '/privacy.html');
-  await expect(productPolicy.getByRole('heading', { name: '隐私与数据说明', exact: true })).toBeVisible();
+  await productPolicy.waitForURL('https://emag.toutouapp.cn/privacy.html');
+  await expect(productPolicy.getByRole('heading', { name: '隐私政策', exact: true })).toBeVisible();
   await product.getByRole('button', { name: '问题反馈 / 功能定制', exact: true }).click();
   await expect(product.getByRole('dialog')).toContainText('独立第三方');
   await product.getByRole('button', { name: '关闭反馈', exact: true }).click();

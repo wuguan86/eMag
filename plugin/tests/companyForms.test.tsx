@@ -108,6 +108,9 @@ describe('模板、法规参考和反馈交互', () => {
     expect(document.activeElement).toBe(close);
     expect(dialog.textContent).toContain('待配置');
     fireEvent.keyDown(close, { key: 'Tab' });
+    const copyWechat = within(dialog).getByRole('button', { name: '复制微信号' });
+    expect(document.activeElement).toBe(copyWechat);
+    fireEvent.keyDown(copyWechat, { key: 'Tab' });
     expect(document.activeElement).toBe(close);
     fireEvent.keyDown(close, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
