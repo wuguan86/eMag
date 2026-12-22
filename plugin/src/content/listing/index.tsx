@@ -1,6 +1,6 @@
 import { createRoot, type Root } from 'react-dom/client';
 import { ListingPanel } from './ListingPanel';
-import { isListingBrandFilterNode } from './listingBrands';
+import { hasListingBrandFilterMutation } from './listingBrands';
 import { listingMarketFromUrl } from './listingRoute';
 import { cardSelector, parseListing } from './parseListing';
 import stylesheet from './listing.css?inline';
@@ -56,7 +56,6 @@ function observeListing() {
     debounce = setTimeout(refresh, 200);
   };
   const hasCard = (node: Node) => node instanceof Element && (node.matches(cardSelector) || !!node.querySelector(cardSelector));
-  const hasBrandFilter = (node: Node) => isListingBrandFilterNode(document, node, cardSelector);
   const observer = new MutationObserver((records) => {
     if (location.href !== lastUrl) {
       schedule();
@@ -64,12 +63,18 @@ function observeListing() {
     }
     if (!listingMarketFromUrl(lastUrl)) return;
     if (host && !host.isConnected) schedule();
-    else if (records.some((record) => {
-      const target = record.target instanceof Element ? record.target : record.target.parentElement;
-      return target?.closest(cardSelector) || (record.type === 'attributes' && hasCard(record.target))
-        || hasBrandFilter(record.target)
-        || [...record.addedNodes, ...record.removedNodes].some((node) => hasCard(node) || hasBrandFilter(node));
-    })) schedule();
+    else {
+      const hasCardMutation = records.some((record) => {
+        const target = record.target instanceof Element ? record.target : record.target.parentElement;
+        return target?.closest(cardSelector) || (record.type === 'attributes' && hasCard(record.target))
+          || [...record.addedNodes, ...record.removedNodes].some(hasCard);
+      });
+      if (hasCardMutation) schedule();
+      else {
+        const changedNodes = records.flatMap((record) => [record.target, ...record.addedNodes, ...record.removedNodes]);
+        if (hasListingBrandFilterMutation(document, changedNodes, cardSelector)) schedule();
+      }
+    }
   });
   // 翻页或筛选会替换卡片网格，延迟合并通知后统一读取当前 DOM。
   observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true });

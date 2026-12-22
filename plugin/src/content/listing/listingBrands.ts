@@ -11,14 +11,20 @@ function directText(element: Element) {
 }
 
 export function isListingBrandFilterNode(document: Document, node: Node, cardSelector: string) {
-  const element = node instanceof Element ? node : node.parentElement;
-  if (!element) return false;
-  if (element.closest('[class*="brand-filter" i], [id*="brand-filter" i], [data-filter="brand" i], [data-filter-name="brand" i]')) return true;
+  return hasListingBrandFilterMutation(document, [node], cardSelector);
+}
+
+export function hasListingBrandFilterMutation(document: Document, nodes: readonly Node[], cardSelector: string) {
+  const elements = nodes.map((node) => node instanceof Element ? node : node.parentElement).filter((node): node is Element => !!node);
+  if (!elements.length) return false;
+  if (elements.some((element) => element.closest('[class*="brand-filter" i], [id*="brand-filter" i], [data-filter="brand" i], [data-filter-name="brand" i]'))) {
+    return true;
+  }
   return [...document.querySelectorAll(brandHeadingSelector)].some((heading) => {
     if (!brandHeading.test(directText(heading)) || heading.closest(cardSelector)) return false;
     for (let group = heading.parentElement; group && group !== document.body; group = group.parentElement) {
       if (group.querySelector(cardSelector)) break;
-      if (group.contains(element) && group.querySelector(filterOptions)) return true;
+      if (group.querySelector(filterOptions) && elements.some((element) => group.contains(element))) return true;
     }
     return false;
   });

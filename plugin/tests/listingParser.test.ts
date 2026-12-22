@@ -3,7 +3,7 @@ import manifest from '../manifest.json';
 import { listingMarketFromUrl } from '../src/content/listing/listingRoute';
 import { cardSelector, parseListing } from '../src/content/listing/parseListing';
 import { calculateListingKpis, filterAndSortListing } from '../src/content/listing/listingData';
-import { isListingBrandFilterNode } from '../src/content/listing/listingBrands';
+import { hasListingBrandFilterMutation, isListingBrandFilterNode } from '../src/content/listing/listingBrands';
 import emagCardSamples from './fixtures/emag-card-samples.html?raw';
 
 const pageUrl = 'https://www.emag.ro/search/casti';
@@ -118,6 +118,19 @@ describe('列表卡片解析', () => {
     const productCard = document.querySelector('.card-item')!;
     expect(isListingBrandFilterNode(document, brandLabel.firstChild!, cardSelector)).toBe(true);
     expect(isListingBrandFilterNode(document, productCard, cardSelector)).toBe(false);
+  });
+
+  it('一批页面变化只扫描一次结构化品牌标题', () => {
+    const document = new DOMParser().parseFromString(
+      '<aside><div><h3>Brand</h3><label><input type="checkbox">Biovita (12)</label></div></aside>' +
+      '<div class="content"><span>页面变化</span><p>其他变化</p></div>',
+      'text/html',
+    );
+    const changedNodes = [document.querySelector('label')!, document.querySelector('.content p')!];
+    const querySelectorAll = vi.spyOn(document, 'querySelectorAll');
+
+    expect(hasListingBrandFilterMutation(document, changedNodes, cardSelector)).toBe(true);
+    expect(querySelectorAll).toHaveBeenCalledTimes(1);
   });
 
   it('提取罗马尼亚语商品、上标价格、原价、评分、评论和可见徽标', () => {
