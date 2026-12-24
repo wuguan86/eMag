@@ -1,18 +1,12 @@
 import { useState } from 'react';
-import { ArrowUpRight, Download, ImageOff, Info } from 'lucide-react';
 import type { ProductSnapshot, ProfitSettings } from '../types';
 import { calculateProfit, defaultProfitSettings } from '../utils/profit';
 import { isNonnegative, isNullableNonnegative, useLocalValue } from '../storage/hooks';
 import { NumberField, Section } from './Fields';
 import { EasyboxFields } from './EasyboxFields';
 import { ProfitResultCard } from './ProfitResultCard';
-import { ProductSignals } from './ProductSignals';
-import { formatPagePrice } from '../utils/productSignals';
 import { useProfitVat } from './useProfitVat';
-import { isAwaitingProductContent } from '../utils/productStatus';
-import { start1688ImageSearch } from '../utils/start1688ImageSearch';
 import { matchCommission } from '../config/commissionRules';
-import { normalizeReference } from '../utils/productMetadata';
 import { formatVoucherSummary, resolveVoucherPriceRon } from '../utils/voucher';
 import profitStyles from './profit.css?inline';
 
@@ -23,11 +17,11 @@ const rate = (value: unknown): value is number => isNonnegative(value) && value 
 const nullableRate = (value: unknown): value is number | null => value === null || rate(value);
 const validFulfillment = (value: unknown): value is ProfitSettings['fulfillmentMode'] => value === 'fbm' || value === 'fbe';
 
-export function ProfitCalculator({ product }: { product: ProductSnapshot }) {
+export function ProfitCalculator({ product, suggestedSalePrice = null }: { product: ProductSnapshot | null; suggestedSalePrice?: number | null }) {
   const [exchangeRate, setExchangeRate] = useLocalValue('profit.exchangeRate', defaultProfitSettings.exchangeRate, positive);
-  const { market, pageMarket, vatRate, setMarket, setVatRate } = useProfitVat(product.url);
-  const [commissionOverride, setCommissionOverride] = useLocalValue<number | null>(`commission.${product.productId}`, null, nullableRate);
-  const matchedCommission = matchCommission(product.breadcrumbs);
+  const { market, pageMarket, vatRate, setMarket, setVatRate } = useProfitVat(product?.url ?? '');
+  const [commissionOverride, setCommissionOverride] = useLocalValue<number | null>(product ? `commission.${product.productId}` : 'profit.manualCommissionRate', null, nullableRate);
+  const matchedCommission = matchCommission(product?.breadcrumbs ?? null);
   const commissionRate = commissionOverride ?? matchedCommission.rate;
   const [fulfillmentMode, setFulfillmentMode] = useLocalValue('profit.fulfillmentMode', defaultProfitSettings.fulfillmentMode, validFulfillment);
   const [fbmLocalFeeRon, setFbmLocalFeeRon] = useLocalValue('profit.fbmLocalFeeRon', 0, isNonnegative);
@@ -43,78 +37,45 @@ export function ProfitCalculator({ product }: { product: ProductSnapshot }) {
   const [shippingRmb, setShippingRmb] = useLocalValue('profit.shippingRmb', 12, isNonnegative);
   const [weightKg, setWeightKg] = useLocalValue<number | null>('profit.weightKg', null, isNullableNonnegative);
   const [ratePerKg, setRatePerKg] = useLocalValue<number | null>('profit.ratePerKg', null, isNullableNonnegative);
-  const [procurementRmb, setProcurementRmb] = useLocalValue<number | null>(`cost.${product.productId}`, null, isNullableNonnegative);
-  const [saleOverride, setSaleOverride] = useState<number | null>(null);
+  const [procurementRmb, setProcurementRmb] = useLocalValue<number | null>(product ? `cost.${product.productId}` : 'profit.manualProcurementRmb', null, isNullableNonnegative);
+  const [manualSalePriceRon, setManualSalePriceRon] = useLocalValue<number | null>('profit.manualSalePriceRon', null, isNullableNonnegative);
+  const [saleOverride, setSaleOverride] = useState<number | null>(suggestedSalePrice);
   const [manualVoucherBase, setManualVoucherBase] = useState<number | null>(null);
   const [saleRevision, setSaleRevision] = useState(0);
   const [invalid, setInvalid] = useState<Record<string, boolean>>({});
-  const [imageStatus, setImageStatus] = useState<'idle' | 'preparing' | 'ready' | 'error'>('idle');
-  const [imageError, setImageError] = useState('');
-  const priceRon = saleOverride ?? product.priceRon;
-  const pagePrice = product.pagePrice ?? (product.priceRon === null ? null : { amount: product.priceRon, currency: 'RON' as const });
-  const voucherPriceRon = resolveVoucherPriceRon(product.priceRon ?? manualVoucherBase, product.voucher ?? null);
-  const awaitingContent = isAwaitingProductContent(product);
+  const priceRon = product ? saleOverride ?? product.priceRon : manualSalePriceRon;
+  const voucherPriceRon = resolveVoucherPriceRon(product?.priceRon ?? manualVoucherBase, product?.voucher ?? null);
   const invalidCost = Object.entries(invalid).some(([key, value]) => value && (key !== 'weight' || shippingMode === 'weight'));
   const result = invalidCost ? null : calculateProfit({
     priceRon, procurementRmb, exchangeRate, vatRate, commissionRate, shippingMode, shippingRmb, weightKg, ratePerKg,
     market, fulfillmentMode, localFeeRon, fbmClearanceFeeRon, returnLossRate, settlementLossRate, smallOrderThresholdRon, includeSmallOrderFee,
   });
-  const whiteLabel = product.brandName && ['oem', 'generic', 'fara brand'].includes(normalizeReference(product.brandName));
   const smallOrder = priceRon !== null && priceRon > 0 && priceRon < smallOrderThresholdRon;
   const validity = (key: string) => (valid: boolean) => setInvalid((current) => ({ ...current, [key]: !valid }));
   const applySalePrice = (value: number | null) => {
-    setSaleOverride(value);
+    if (product) setSaleOverride(value);
+    else setManualSalePriceRon(value);
     setSaleRevision((revision) => revision + 1);
     setInvalid((current) => ({ ...current, sale: false }));
   };
-  const prepareImageSearch = () => {
-    if (!product.imageUrl || imageStatus === 'preparing') return;
-    setImageStatus('preparing');
-    setImageError('');
-    void start1688ImageSearch(product.imageUrl, product.productId).then(() => setImageStatus('ready'), (error: Error) => {
-      setImageError(error.message);
-      setImageStatus('error');
-    });
-  };
   return <>
     <style>{profitStyles}</style>
-    <Section title="当前商品" detail={awaitingContent ? '等待页面内容' : product.missingFields.length ? '解析不全' : '已读取页面'}>
-      <div className="product-summary">
-        {product.imageUrl ? <img className="product-image" src={product.imageUrl} alt="商品主图" referrerPolicy="no-referrer"/> : <div className="product-image placeholder"><ImageOff size={24}/></div>}
-        <div className="product-copy"><h3>{product.title ?? '未读取到商品标题'}</h3><div className="price">{pagePrice ? formatPagePrice(pagePrice) : '暂无'}</div>
-          <span className={product.isGenius === true ? 'badge blue' : 'badge'}>{product.isGenius == null ? 'Genius 资格暂无' : product.isGenius ? 'Genius' : '非 Genius'}</span>
-        </div>
-      </div>
-      <dl className="facts"><div><dt>类目</dt><dd>{product.breadcrumbs?.join(' / ') ?? '未识别'}</dd></div><div><dt>品牌</dt><dd>{product.brandName ?? '品牌未识别'}</dd></div>
-        <div><dt>销售方</dt><dd>{product.sellerName ?? '未识别'}</dd></div>
-        <ProductSignals product={product} onApplyPrice={applySalePrice}/>
-      </dl>
-      <div className="risk-badges">
-        {product.isEmagSeller === true && <span className="badge red">eMAG 自营（跟卖高风险）</span>}
-        {product.brandName && <span className={`badge ${whiteLabel ? 'green' : 'orange'}`}>{whiteLabel ? '白牌/OEM，可评估跟卖' : `品牌商品（${product.brandName}），跟卖需品牌授权`}</span>}
-      </div>
-      {product.missingFields.length > 0 && <p className="notice amber"><Info size={14}/>{awaitingContent ? '尚未读取到商品内容；请等待页面加载，如出现真人验证请完成后等待自动重试。' : '部分字段未读取，请核对商品页；未知数量不代表没有跟卖。'}</p>}
-      <button className="button primary full" onClick={prepareImageSearch} disabled={!product.imageUrl || imageStatus === 'preparing'}>
-        {imageStatus === 'preparing' ? '正在上传并搜索' : '🔍 一键 1688 搜同款货源'} {imageStatus === 'preparing' ? <Download size={16}/> : <ArrowUpRight size={16}/>}
-      </button>
-      {imageStatus === 'ready' && <p className="muted" role="status">图片任务已交给 1688。请查看新标签页的自动上传状态提示和搜索结果。</p>}
-      {imageStatus === 'error' && <p className="field-error" role="alert">{imageError}</p>}
-    </Section>
-    <Section title="利润试算" detail="失焦或按 Enter 更新">
+    <Section title="利润计算" detail={product ? '失焦或按 Enter 更新' : '手动输入商品售价与成本'}>
       <ProfitResultCard result={result}/>
       <div className="field"><label htmlFor="profit-market">VAT 参考站点</label><select id="profit-market" value={market} onChange={(event) => {
         setMarket(event.target.value as ProfitSettings['market']);
         setInvalid((current) => ({ ...current, vat: false }));
       }}><option value="RO">RO (21%)</option><option value="HU">HU (27%)</option><option value="BG">BG (20%)</option></select>
-        <p className="helper">仅切换 VAT 参考税率，金额统一按 RON 试算。{pageMarket !== 'RO' && '请先将商品售价换算为 RON 再填写。'}</p>
+        <p className="helper">仅切换 VAT 参考税率，金额统一按 RON 试算。{product && pageMarket !== 'RO' && '请先将商品售价换算为 RON 再填写。'}</p>
       </div>
       <div className="form-grid">
         <NumberField key={saleRevision} label="销售价" value={priceRon} suffix="RON" positive onCommit={(value) => {
           if (value !== priceRon) setManualVoucherBase(value);
-          setSaleOverride(value);
+          if (product) setSaleOverride(value);
+          else setManualSalePriceRon(value);
         }} onValidity={validity('sale')}/>
         <NumberField label="采购成本" value={procurementRmb} suffix="RMB" allowEmpty onCommit={setProcurementRmb} onValidity={validity('cost')}/>
-        {product.voucher && <div className="voucher-promotion">
+        {product?.voucher && <div className="voucher-promotion">
           <div className="voucher-summary">
             <span className="badge voucher-discount">{formatVoucherSummary(product.voucher)}</span>
             <span className="voucher-source" role="img" aria-label="促销券原文" title={product.voucher.label}>?</span>
@@ -149,7 +110,7 @@ export function ProfitCalculator({ product }: { product: ProductSnapshot }) {
           <p className="helper">默认按含税销售额预留 5%，可根据东欧订单的退货运费和货损调整。</p>
         </div>
       </div>
-      <EasyboxFields key={product.productId} productId={product.productId} weightKg={invalid.weight ? null : weightKg}/>
+      <EasyboxFields key={product?.productId ?? 'manual'} productId={product?.productId ?? 'manual'} weightKg={invalid.weight ? null : weightKg}/>
       <p className="commission-hint">{commissionOverride === null ? matchedCommission.category ? `已按类目自动匹配（可手动调整）· ${matchedCommission.category}` : '未匹配类目，采用 16% 参考值（可手动调整）' : <>已手动调整 · <button className="text-button" onClick={() => { setCommissionOverride(null); setInvalid((current) => ({ ...current, commission: false })); }}>恢复类目匹配</button></>}</p>
       <div className={smallOrder ? 'notice amber small-order' : 'notice small-order'}>
         <label><input type="checkbox" checked={includeSmallOrderFee} onChange={(event) => setIncludeSmallOrderFee(event.target.checked)}/>计入小额订单 2% 附加费</label>

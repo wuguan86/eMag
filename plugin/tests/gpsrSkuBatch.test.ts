@@ -23,6 +23,6 @@ describe('GPSR 多 SKU 批量数据', () => {
     expect(pages[0].draft).toMatchObject({ batch: 'LOT-01', ean13: '5901234123457' });
     expect(pages[0].manufacturer).toEqual(data.manufacturer);
     expect(data.draft.batch).toBe('LOT-20261218');
-    expect(mergeGpsrSkuData(data, [{ ...rows[0], ean13: '' }])[0].draft.ean13).toBe('5901234123457');
+    expect(mergeGpsrSkuData(data, [{ ...rows[0], ean13: '' }])[0].draft.ean13).toBe('');
   });
 });

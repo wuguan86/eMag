@@ -1,6 +1,8 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ProfitCalculator } from '../src/components/ProfitCalculator';
+import { ProductFollowSelling } from '../src/components/ProductFollowSelling';
+import { Toolkit } from '../src/components/Toolkit';
 import type { ProductSnapshot } from '../src/types';
 import { parseProduct } from '../src/utils/productParser';
 import { parseVoucherLabel } from '../src/utils/voucher';
@@ -16,6 +18,14 @@ function commitNumber(label: string, value: string) {
 }
 
 describe('利润面板提交与校验', () => {
+  it('无商品上下文时可手动填写售价和采购成本并计算利润', () => {
+    const { container } = render(<ProfitCalculator product={null}/>);
+    commitNumber('销售价', '100');
+    commitNumber('采购成本', '30');
+    expect(container.querySelector('.profit-result.pending')).toBeNull();
+    expect(container.querySelector('.profit-result.high, .profit-result.low, .profit-result.loss')).not.toBeNull();
+  });
+
   it('采购成本只在失焦时提交，无效成本不能通过切换运费绕过', () => {
     const { container } = render(<ProfitCalculator product={product}/>);
     const procurement = screen.getByLabelText('采购成本');
@@ -54,19 +64,24 @@ describe('利润面板提交与校验', () => {
     expect((screen.getByLabelText('平台佣金率') as HTMLInputElement).value).toBe('10');
   });
 
-  it('展示品牌与自营风险，并从最低报价填价、修正之前的无效售价', () => {
-    render(<ProfitCalculator product={{ ...product, productId: 'RISKTEST', sellerName: 'eMaG', isEmagSeller: true, brandName: 'Columbia', lowestOtherOfferRon: 99.9 }}/>);
+  it('展示品牌与自营风险，并通过最低报价回调提供试算售价', () => {
+    const onApplyPrice = vi.fn();
+    render(<ProductFollowSelling product={{ ...product, productId: 'RISKTEST', sellerName: 'eMaG', isEmagSeller: true, brandName: 'Columbia', lowestOtherOfferRon: 99.9 }} onApplyPrice={onApplyPrice}/>);
     expect(screen.getByText('eMAG 自营（跟卖高风险）')).toBeTruthy();
     expect(screen.getByText('品牌商品（Columbia），跟卖需品牌授权')).toBeTruthy();
-    const sale = screen.getByLabelText('销售价');
-    fireEvent.focus(sale); fireEvent.change(sale, { target: { value: '-1' } }); fireEvent.blur(sale);
     fireEvent.click(screen.getByRole('button', { name: /最低报价: 99.90 RON/ }));
+    expect(onApplyPrice).toHaveBeenCalledWith(99.9);
+  });
+
+  it('从商品跟卖入口选择最低报价后可在利润计算入口使用', () => {
+    render(<Toolkit product={{ ...product, lowestOtherOfferRon: 99.9 }}/>);
+    fireEvent.click(screen.getByRole('button', { name: /最低报价: 99.90 RON/ }));
+    fireEvent.click(screen.getByRole('button', { name: '利润计算' }));
     expect((screen.getByLabelText('销售价') as HTMLInputElement).value).toBe('99.9');
-    expect(screen.getByLabelText('销售价').getAttribute('aria-invalid')).toBe('false');
   });
 
   it('商品面板同时展示 Genius 状态、近期评论和 Resigilate 独立报价', () => {
-    const { rerender } = render(<ProfitCalculator product={{
+    const { rerender } = render(<ProductFollowSelling onApplyPrice={() => undefined} product={{
       ...product, productId: 'SIGNALTEST', isGenius: true,
       reviewActivity: { latestDate: '2026-10-28', recentCount: 3, incomplete: true },
       refurbishedOffer: { available: true, startingPrice: { amount: 97, currency: 'RON' } },
@@ -82,12 +97,12 @@ describe('利润面板提交与校验', () => {
     fireEvent.click(screen.getByText('查看卖家报价'));
     expect(screen.getByText('Magazin Nou')).toBeTruthy();
     expect(screen.getByText('FBE')).toBeTruthy();
-    rerender(<ProfitCalculator product={{ ...product, productId: 'NOGENIUS', isGenius: false }}/>);
+    rerender(<ProductFollowSelling onApplyPrice={() => undefined} product={{ ...product, productId: 'NOGENIUS', isGenius: false }}/>);
     expect(screen.getByText('非 Genius')).toBeTruthy();
   });
 
   it('区分第三方跟卖数与仅主卖家，并显示评价与折叠报价提示', () => {
-    const { rerender } = render(<ProfitCalculator product={{
+    const { rerender } = render(<ProductFollowSelling onApplyPrice={() => undefined} product={{
       ...product, productId: 'SELLERCOUNT', sellerName: 'eMAG', isEmagSeller: true,
       otherOfferCount: 0, offersCollapsed: true,
       productRating: { score: 4.32, reviewCount: 305, recommendationPercent: 81 },
@@ -95,14 +110,14 @@ describe('利润面板提交与校验', () => {
     expect(screen.getByText('4.32★ · 305 条评论 · 81% 推荐')).toBeTruthy();
     expect(screen.getByText('仅主卖家在售（共 1 家 · eMAG）')).toBeTruthy();
     expect(screen.queryByText(/检测到 .* 家折叠第三方报价/)).toBeNull();
-    rerender(<ProfitCalculator product={{
+    rerender(<ProductFollowSelling onApplyPrice={() => undefined} product={{
       ...product, productId: 'COLLAPSEDTHIRDPARTY', sellerName: 'eMAG', isEmagSeller: true,
       otherOfferCount: 1, offersCollapsed: true,
       newOfferSellers: [{ name: 'eMAG', price: { amount: 1692.96, currency: 'RON' }, delivery: null, sellerType: 'primary' }],
     }}/>);
     expect(screen.getByText('第三方跟卖数 1 家（含主卖家共 2 家）')).toBeTruthy();
     expect(screen.getByText('检测到 1 家折叠第三方报价（点开网页 "vezi toate ofertele" 后自动读取明细）')).toBeTruthy();
-    rerender(<ProfitCalculator product={{
+    rerender(<ProductFollowSelling onApplyPrice={() => undefined} product={{
       ...product, productId: 'LOADEDTHIRDPARTY', sellerName: 'eMAG', isEmagSeller: true,
       otherOfferCount: 1, offersCollapsed: true, offerDrawerLoaded: true,
       newOfferSellers: [
@@ -111,7 +126,7 @@ describe('利润面板提交与校验', () => {
       ],
     }}/>);
     expect(screen.queryByText(/检测到 .* 家折叠第三方报价/)).toBeNull();
-    rerender(<ProfitCalculator product={{ ...product, productId: 'THIRDPARTY', sellerName: 'eMAG', otherOfferCount: 2 }}/>);
+    rerender(<ProductFollowSelling onApplyPrice={() => undefined} product={{ ...product, productId: 'THIRDPARTY', sellerName: 'eMAG', otherOfferCount: 2 }}/>);
     expect(screen.getByText('第三方跟卖数 2 家（含主卖家共 3 家）')).toBeTruthy();
   });
 
@@ -133,7 +148,8 @@ describe('利润面板提交与校验', () => {
         EM.multiple_offers_count=1;</script>`,
     'text/html');
     const snapshot = parseProduct(document, 'https://www.emag.ro/test/pd/UIOFFER/');
-    render(<ProfitCalculator product={snapshot}/>);
+    const onApplyPrice = vi.fn();
+    render(<ProductFollowSelling product={snapshot} onApplyPrice={onApplyPrice}/>);
     expect(screen.getByText('第三方跟卖数 1 家（含主卖家共 2 家）')).toBeTruthy();
     expect(screen.getByText('检测到 1 家折叠第三方报价（点开网页 "vezi toate ofertele" 后自动读取明细）')).toBeTruthy();
     fireEvent.click(screen.getByText('查看卖家报价'));
@@ -142,7 +158,7 @@ describe('利润面板提交与校验', () => {
     expect(details.querySelector('li span')?.textContent).toBe('1692.96 RON');
     expect(details.querySelectorAll('li')).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: /当前可见最低: 1692.96 RON/ }));
-    expect((screen.getByLabelText('销售价') as HTMLInputElement).value).toBe('1692.96');
+    expect(onApplyPrice).toHaveBeenCalledWith(1692.96);
   });
 
   it.each([['bg', 'BG', '20'], ['hu', 'HU', '27']] as const)('在 .%s 使用对应 VAT 默认值，销售价仍以 RON 输入', (domain, market, rate) => {

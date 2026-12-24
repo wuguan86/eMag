@@ -1,13 +1,13 @@
 import { useId, useState, type ReactNode } from 'react';
 import { cn } from '../utils/cn';
 
-export function TextField({ label, value, onChange, multiline, optional, type = 'text', placeholder, maxLength = 2000 }: {
+export function TextField({ label, value, onChange, multiline, optional, required, type = 'text', placeholder, maxLength = 2000 }: {
   label: string; value: string; onChange: (value: string) => void; multiline?: boolean;
-  optional?: boolean; type?: string; placeholder?: string; maxLength?: number;
+  optional?: boolean; required?: boolean; type?: string; placeholder?: string; maxLength?: number;
 }) {
   const id = useId();
-  const attributes = { id, value, maxLength, placeholder, onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => onChange(event.target.value) };
-  return <div className="field"><label htmlFor={id}>{label}{optional && <span className="muted"> · 选填</span>}</label>
+  const attributes = { id, value, maxLength, placeholder, required, onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => onChange(event.target.value) };
+  return <div className="field"><label htmlFor={id}>{label}{required && <span className="muted"> · 必填</span>}{optional && <span className="muted"> · 选填</span>}</label>
     {multiline ? <textarea {...attributes} rows={3}/> : <input {...attributes} type={type}/>}
   </div>;
 }

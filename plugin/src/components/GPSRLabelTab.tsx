@@ -48,7 +48,8 @@ export function GPSRLabelTab({ product }: { product: ProductSnapshot | null }) {
         if (!label.draft.material) throw new Error('请先填写产品材质。');
         const selected = mergeGpsrSkuData(data, skuRows);
         if (!selected.length) throw new Error('请至少勾选一个 SKU。');
-        if (selected.some((item) => !item.draft.batch)) throw new Error('请填写每个已勾选 SKU 的 Batch Number。');
+        if (selected.some((item) => !item.draft.batch)) throw new Error('请填写每个已勾选 SKU 的产品编号。');
+        if (selected.some((item) => !item.draft.ean13)) throw new Error('请填写每个已勾选 SKU 的 EAN-13 / 追溯码。');
         await exportGpsrLabelBatch(selected, (completed, total) => setExportMessage(`正在生成第 ${completed}/${total} 页标签…`));
       } else if (format === 'pdf') await exportGpsrLabel(data);
       else await exportGpsrLabelImage(data);

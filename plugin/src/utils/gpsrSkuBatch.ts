@@ -16,6 +16,6 @@ export function createSkuBatchNumbers(count: number, date = new Date()): string[
 export function mergeGpsrSkuData(data: GpsrLabelData, rows: readonly GpsrSkuRow[]): GpsrLabelData[] {
   return rows.filter((row) => row.selected).map((row) => ({
     ...data,
-    draft: { ...data.draft, batch: row.batch.trim(), ean13: row.ean13.trim() || data.draft.ean13 },
+    draft: { ...data.draft, batch: row.batch.trim(), ean13: row.ean13.trim() },
   }));
 }

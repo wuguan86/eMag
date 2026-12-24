@@ -51,13 +51,15 @@ function validateData(data: GpsrLabelData, errors: string[]) {
   if (draft.material === 'custom' && gpsrLabelLanguages.some((language) => !draft.customMaterial?.[language].trim())) {
     errors.push('请填写自定义材质的 RO、BG 和 HU 三语名称。');
   }
+  if (!draft.ean13.trim()) errors.push('请填写 EAN / UPC 商品码或内部批次码。');
   for (const [label, company] of [['欧盟责任人', euRep], ['制造商', manufacturer]] as const) {
     for (const key of ['name', 'address', 'email'] as const) {
       if (!company[key].trim()) errors.push(`请填写${label}${key === 'name' ? '公司名称' : key === 'address' ? '地址' : '邮箱'}。`);
       if (hasCjkCharacters(company[key])) errors.push(`${label}信息必须使用英文或拼音。`);
     }
   }
-  if (!isValidManualUrl(draft.manualUrl)) errors.push('说明书地址必须是有效的 HTTP(S) URL。');
+  if (!draft.manualUrl.trim()) errors.push('请填写说明书或安全声明地址。');
+  else if (!isValidManualUrl(draft.manualUrl)) errors.push('说明书地址必须是有效的 HTTP(S) URL。');
 }
 
 function addCenteredText(doc: jsPDF, lines: TextLine[], value: string, region: string, centerX: number, y: number, size: number, assets: FontAssets, strokeWidth = 0) {

@@ -20,7 +20,9 @@ describe('模板、法规参考和反馈交互', () => {
     const { Toolkit } = await import('../src/components/Toolkit');
     render(<Toolkit product={null} popup={popup}/>);
     expect(screen.queryByRole('button', { name: 'DoC 草稿' })).toBeNull();
+    expect(screen.getByRole('button', { name: '商品跟卖' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'GPSR 标签' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '利润计算' })).toBeTruthy();
   });
   it('只有一个模板时可重复应用所选模板，恢复所有临时微调字段', async () => {
     const { Toolkit } = await import('../src/components/Toolkit');
