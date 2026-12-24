@@ -1,6 +1,6 @@
 import { createRoot, type Root } from 'react-dom/client';
 import { ListingPanel } from './ListingPanel';
-import { hasListingBrandFilterMutation } from './listingBrands';
+import { hasListingBrandFilterMutation, loadListingBrands, type ListingBrandDictionary } from './listingBrands';
 import { listingMarketFromUrl } from './listingRoute';
 import { cardSelector, parseListing } from './parseListing';
 import stylesheet from './listing.css?inline';
@@ -12,6 +12,8 @@ function observeListing() {
   let root: Root | null = null;
   let fingerprint = '';
   let lastUrl = '';
+  let brandRequestUrl = '';
+  let pageBrands: ListingBrandDictionary | null = null;
   let debounce: ReturnType<typeof setTimeout> | undefined;
 
   const unmount = () => {
@@ -28,7 +30,21 @@ function observeListing() {
       unmount();
       return 0;
     }
-    const products = parseListing(document, lastUrl);
+    const currentUrl = new URL(lastUrl);
+    const isSearch = /^\/search(?:\/|$)/iu.test(currentUrl.pathname);
+    if (!isSearch) {
+      pageBrands = null;
+      brandRequestUrl = '';
+    } else if (brandRequestUrl !== lastUrl) {
+      brandRequestUrl = lastUrl;
+      pageBrands = null;
+      void loadListingBrands(document, lastUrl).then((brands) => {
+        if (location.href !== lastUrl) return;
+        pageBrands = brands;
+        refresh();
+      });
+    }
+    const products = parseListing(document, lastUrl, pageBrands);
     const nextFingerprint = JSON.stringify(products);
     if (!host?.isConnected) {
       if (!products.length) return 0;

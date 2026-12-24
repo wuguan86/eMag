@@ -28,7 +28,7 @@ export function calculateListingKpis(products: readonly ListingProduct[]) {
     prices.set(price.currency, values);
   }
   for (const { brand } of products) {
-    if (!brand) continue;
+    if (!brand || ['—', '未识别', 'oem'].includes(normalizeReference(brand))) continue;
     const key = brandKey(brand);
     const current = brandCounts.get(key);
     brandCounts.set(key, { name: current?.name ?? brand, count: (current?.count ?? 0) + 1 });

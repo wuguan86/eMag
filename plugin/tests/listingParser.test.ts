@@ -3,7 +3,7 @@ import manifest from '../manifest.json';
 import { listingMarketFromUrl } from '../src/content/listing/listingRoute';
 import { cardSelector, parseListing } from '../src/content/listing/parseListing';
 import { calculateListingKpis, filterAndSortListing } from '../src/content/listing/listingData';
-import { hasListingBrandFilterMutation, isListingBrandFilterNode } from '../src/content/listing/listingBrands';
+import { hasListingBrandFilterMutation, isListingBrandFilterNode, matchListingBrandCandidates } from '../src/content/listing/listingBrands';
 import emagCardSamples from './fixtures/emag-card-samples.html?raw';
 
 const pageUrl = 'https://www.emag.ro/search/casti';
@@ -33,6 +33,25 @@ describe('列表页识别', () => {
 });
 
 describe('列表卡片解析', () => {
+  it('按 Unicode 词边界识别完整品牌名，忽略包含关系并以筛选数量解决多品牌冲突', () => {
+    const brands = new Map([
+      ['constantin coffee', { name: 'Constantin Coffee', count: 2 }],
+      ['coffee', { name: 'Coffee', count: 900 }],
+      ['kahve dunyasi', { name: 'Kahve Dünyası', count: 4 }],
+      ['jacobs', { name: 'Jacobs', count: 120 }],
+      ['tassimo', { name: 'Tassimo', count: 80 }],
+      ['l or', { name: "L'or", count: 65 }],
+      ['nespresso', { name: 'Nespresso', count: 300 }],
+      ['oem', { name: 'OEM', count: 1000 }],
+    ]);
+    expect(matchListingBrandCandidates('Cafea Constantin Coffee 500g', brands)).toBe('Constantin Coffee');
+    expect(matchListingBrandCandidates('Cafea Kahve Dunyasi', brands)).toBe('Kahve Dünyası');
+    expect(matchListingBrandCandidates('Cafea capsule Jacobs Tassimo', brands)).toBe('Jacobs');
+    expect(matchListingBrandCandidates('Capsule cafea L’OR Espresso Splendente, compatibile cu sistemul Nespresso', brands)).toBe("L'or");
+    expect(matchListingBrandCandidates('Capsule compatibile cu sistemul Nespresso', brands)).toBeNull();
+    expect(matchListingBrandCandidates('CoffeeCompatible accessory', brands)).toBeNull();
+  });
+
   it('解析用户实测卡片中的 Genius 图标、广告占位、品牌筛选和商品内嵌数据', () => {
     const products = parse(emagCardSamples, 'https://www.emag.ro/search/espressor?ref=effective_search');
     expect(products).toHaveLength(3);

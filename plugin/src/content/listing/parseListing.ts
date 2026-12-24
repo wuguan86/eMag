@@ -4,7 +4,7 @@ import { parseElementPrice, parseEmagPrice } from '../../utils/price';
 import { safeImageUrl } from '../../utils/productImage';
 import { sellerLabel } from '../../utils/productOffers';
 import { productIdFromUrl } from '../../utils/structuredProduct';
-import { matchListingBrand, readListingBrands } from './listingBrands';
+import { matchListingBrandCandidates, readListingBrands, type ListingBrand, type ListingBrandDictionary } from './listingBrands';
 import { listingMarketFromUrl } from './listingRoute';
 import type { ListingProduct } from './listingProduct';
 
@@ -135,7 +135,7 @@ function readSeller(card: Element, payload: Record<string, unknown> | null) {
   };
 }
 
-function parseCard(card: Element, pageUrl: string, currency: EmagCurrency, pageBrands: ReadonlyMap<string, string>): ListingProduct | null {
+function parseCard(card: Element, pageUrl: string, currency: EmagCurrency, pageBrands: ListingBrandDictionary): ListingProduct | null {
   const payload = readCardPayload(card);
   const titleNode = nodes(card, '.card-v2-title, .card-v2-title-wrapper a, .card-title, [itemprop="name"]')[0];
   const links = nodes(card, 'a[href*="/pd/"]');
@@ -155,7 +155,7 @@ function parseCard(card: Element, pageUrl: string, currency: EmagCurrency, pageB
   const brandNode = nodes(card, '[data-brand-name], [data-brand], .card-v2-brand, .product-brand, [itemprop="brand"]')[0];
   const brand = clean(card.getAttribute('data-brand-name') ?? card.getAttribute('data-brand'))
     ?? value(brandNode?.querySelector('[itemprop="name"]') ?? brandNode, 'data-brand-name', 'data-brand', 'content')
-    ?? payloadName(payload?.brand_name) ?? payloadName(payload?.brand) ?? matchListingBrand(title, pageBrands);
+    ?? payloadName(payload?.brand_name) ?? payloadName(payload?.brand) ?? matchListingBrandCandidates(title, pageBrands);
   return {
     id, url, imageUrl, title, brand, ...readPrices(card, currency), ...readRating(card), ...readSeller(card, payload),
     isPromoted: hasBadge(card, ['data-promoted', 'data-sponsored', 'data-is-promoted', 'data-is-sponsored'], promotedSelector, promotedText)
@@ -167,13 +167,15 @@ function parseCard(card: Element, pageUrl: string, currency: EmagCurrency, pageB
   };
 }
 
-export function parseListing(document: Document, pageUrl: string): ListingProduct[] {
+export function parseListing(document: Document, pageUrl: string, dictionary?: ListingBrandDictionary | null): ListingProduct[] {
   const market = listingMarketFromUrl(pageUrl);
   if (!market) return [];
   // 保加利亚站无币种标识时按 EUR 展示，保留卡片明确标注的历史 BGN 价格。
   const currency = market === 'BG' ? 'EUR' : marketCurrencies[market];
   const grid = document.querySelector(resultGrid);
-  const pageBrands = readListingBrands(document, cardSelector);
+  const pageBrands = new Map<string, ListingBrand>([...readListingBrands(document, cardSelector)]
+    .map(([key, name]) => [key, { name, count: null }]));
+  for (const [key, brand] of dictionary ?? []) pageBrands.set(key, brand);
   const products = new Map<string | Element, ListingProduct>();
   for (const card of (grid ?? document).querySelectorAll(cardSelector)) {
     if (card.closest(hidden + ', ' + excluded) || card.parentElement?.closest(cardSelector)) continue;
