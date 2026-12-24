@@ -46,7 +46,6 @@ function validateData(data: GpsrLabelData, errors: string[]) {
     if (!draft.productName[language].trim()) errors.push(`请填写${language.toUpperCase()} 产品名称。`);
   }
   if (!draft.model.trim()) errors.push('请填写型号。');
-  if (!draft.batch.trim()) errors.push('请填写批次号。');
   if (!draft.material) errors.push('请选择产品材质。');
   if (draft.material === 'custom' && gpsrLabelLanguages.some((language) => !draft.customMaterial?.[language].trim())) {
     errors.push('请填写自定义材质的 RO、BG 和 HU 三语名称。');
@@ -142,7 +141,7 @@ export async function createGpsrLabelLayout(data: GpsrLabelData): Promise<GpsrLa
   const productEntries: [string, number][] = [
     [`Product Name: ${productName}`, 5.8],
     [`Product Material: ${gpsrLabelLanguages.map((language) => material?.[language].trim()).filter(Boolean).join('/')}`, 5.6],
-    [`Batch Number: ${data.draft.batch}`, 5.6],
+    [`Batch Number: ${data.draft.model}`, 5.6],
   ];
   if (!barcode && data.draft.ean13.trim()) productEntries.push([`Traceability Code: ${data.draft.ean13}`, 5.6]);
   const sections = [

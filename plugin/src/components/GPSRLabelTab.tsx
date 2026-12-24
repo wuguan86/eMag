@@ -5,7 +5,7 @@ import { useComplianceProfile } from '../storage/profile';
 import { useGpsrLabelDraft } from '../storage/gpsrLabelDraft';
 import { flushStorage } from '../storage/localStore';
 import { exportGpsrLabel, exportGpsrLabelBatch } from '../utils/pdf/gpsrLabel';
-import { createSkuBatchNumbers, mergeGpsrSkuData, type GpsrSkuRow } from '../utils/gpsrSkuBatch';
+import { createProductNumbers, mergeGpsrSkuData, type GpsrSkuRow } from '../utils/gpsrSkuBatch';
 import { exportGpsrLabelImage } from '../utils/gpsrLabelImage';
 import { CompanyFields } from './CompanyFields';
 import { FeedbackDialog } from './FeedbackDialog';
@@ -30,7 +30,10 @@ export function GPSRLabelTab({ product }: { product: ProductSnapshot | null }) {
   const onPreviewValidity = useCallback((valid: boolean) => setPreviewValid(valid), []);
   const data = useMemo(() => ({ draft: label.draft, euRep: companyFields.profile.euRep, manufacturer: companyFields.profile.manufacturer }), [label.draft, companyFields.profile.euRep, companyFields.profile.manufacturer]);
   const onImportedSkus = (skus: string[]) => {
-    if (skus.length) setSkuRows(skus.map((name, index) => ({ id: `${Date.now()}-${index}`, selected: true, name, batch: '', ean13: '' })));
+    if (skus.length) {
+      const numbers = createProductNumbers(skus.length, label.draft.model);
+      setSkuRows(skus.map((name, index) => ({ id: `${Date.now()}-${index}`, selected: true, name, batch: numbers[index], ean13: '' })));
+    }
   };
 
   const updateCompany = (role: 'euRep' | 'manufacturer', key: keyof Company, value: string) => {
@@ -81,13 +84,19 @@ export function GPSRLabelTab({ product }: { product: ProductSnapshot | null }) {
       <h2 className="section-title">追溯码 / 导出模式</h2>
       <div className="gpsr-mode-switch" role="group" aria-label="导出模式">
         <button className={!batchMode ? 'active' : ''} type="button" aria-pressed={!batchMode} onClick={() => setBatchMode(false)}>单品导出</button>
-        <button className={batchMode ? 'active' : ''} type="button" aria-pressed={batchMode} onClick={() => setBatchMode(true)}>多 SKU 批量导出</button>
+        <button className={batchMode ? 'active' : ''} type="button" aria-pressed={batchMode} onClick={() => {
+          if (!batchMode) setSkuRows((rows) => {
+            const numbers = createProductNumbers(rows.length, label.draft.model);
+            return rows.map((row, index) => ({ ...row, batch: row.batch || numbers[index] }));
+          });
+          setBatchMode(true);
+        }}>多 SKU 批量导出</button>
       </div>
       {batchMode && <GpsrSkuBatchFields rows={skuRows} onAdd={() => setSkuRows((rows) => [...rows, { id: crypto.randomUUID(), selected: true, name: '', batch: '', ean13: '' }])}
         onChange={(id, key, value) => setSkuRows((rows) => rows.map((row) => row.id === id ? { ...row, [key]: value } : row))}
         onRemove={(id) => setSkuRows((rows) => rows.filter((row) => row.id !== id))}
         onNumber={() => setSkuRows((rows) => {
-          const numbers = createSkuBatchNumbers(rows.length);
+          const numbers = createProductNumbers(rows.length, label.draft.model);
           return rows.map((row, index) => ({ ...row, batch: numbers[index] }));
         })}/ >}
     </section>

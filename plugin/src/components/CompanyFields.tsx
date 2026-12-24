@@ -28,10 +28,10 @@ export function CompanyFields({ company, onChange, manufacturer = false, gpsr = 
     </>}
     <div id={detailsId} hidden={gpsr && !editing}>
       {gpsr && <p className="helper">{manufacturer ? '请使用营业执照英文名或拼音，以及中国实体地址英文。' : '请填写该商品实际的欧盟责任人资料，字段使用英文。'}</p>}
-      <TextField label={gpsr ? 'Company Name' : '公司名称'} value={company.name} onChange={(value) => onChange('name', value)}/>
-      <TextField label={gpsr ? manufacturer ? 'Production Address' : 'EU Postal Address' : manufacturer ? '国内实体地址' : '欧盟实体地址'} multiline value={company.address} onChange={(value) => onChange('address', value)}/>
+      <TextField label={gpsr ? 'Company Name' : '公司名称'} value={company.name} onChange={(value) => onChange('name', value)} required={gpsr}/>
+      <TextField label={gpsr ? manufacturer ? 'Production Address' : 'EU Postal Address' : manufacturer ? '国内实体地址' : '欧盟实体地址'} multiline value={company.address} onChange={(value) => onChange('address', value)} required={gpsr}/>
       <div className={manufacturer ? '' : 'form-grid'}>
-        <TextField label={gpsr ? 'Email' : '联系邮箱'} type="email" value={company.email} onChange={(value) => onChange('email', value)}/>
+        <TextField label={gpsr ? 'Email' : '联系邮箱'} type="email" value={company.email} onChange={(value) => onChange('email', value)} required={gpsr}/>
         {!manufacturer && !gpsr && <TextField label="联系电话" optional type="tel" value={company.phone} onChange={(value) => onChange('phone', value)}/>}
       </div>
       {gpsr && containsCjk && <p className="field-error" role="alert">公司名称、地址和邮箱必须使用英文或拼音。</p>}

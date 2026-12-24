@@ -17,8 +17,8 @@ export function GpsrSkuBatchFields({ rows, onChange, onAdd, onNumber, onRemove }
     {rows.map((row, index) => <div className="gpsr-sku-row" key={row.id}>
       <label className="gpsr-sku-select"><input type="checkbox" checked={row.selected} onChange={(event) => onChange(row.id, 'selected', event.target.checked)}/><span>导出</span></label>
       <label>规格名称<input aria-label={`规格名称 ${index + 1}`} value={row.name} onChange={(event) => onChange(row.id, 'name', event.target.value)} placeholder="颜色 / 尺码"/></label>
-      <label>产品编号 · 必填<input aria-label={`产品编号 ${index + 1}`} required value={row.batch} onChange={(event) => onChange(row.id, 'batch', event.target.value)}/></label>
-      <label>EAN-13 / 追溯码 · 必填<input aria-label={`EAN-13 / 追溯码 ${index + 1}`} required value={row.ean13} onChange={(event) => onChange(row.id, 'ean13', event.target.value)}/></label>
+      <label className="required">产品编号<input aria-label={`产品编号 ${index + 1}`} required value={row.batch} onChange={(event) => onChange(row.id, 'batch', event.target.value)}/></label>
+      <label className="required">EAN-13 / 追溯码<input aria-label={`EAN-13 / 追溯码 ${index + 1}`} required value={row.ean13} onChange={(event) => onChange(row.id, 'ean13', event.target.value)}/></label>
       {row.ean13 && !isValidEan13(row.ean13) && <p className="notice amber" role="status">{gs1Ean13Warning}</p>}
       <button className="button subtle gpsr-sku-remove" type="button" aria-label={`删除规格 ${index + 1}`} onClick={() => onRemove(row.id)}><X size={14}/></button>
     </div>)}

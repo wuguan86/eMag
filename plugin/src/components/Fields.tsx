@@ -7,7 +7,7 @@ export function TextField({ label, value, onChange, multiline, optional, require
 }) {
   const id = useId();
   const attributes = { id, value, maxLength, placeholder, required, onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => onChange(event.target.value) };
-  return <div className="field"><label htmlFor={id}>{label}{required && <span className="muted"> · 必填</span>}{optional && <span className="muted"> · 选填</span>}</label>
+  return <div className="field"><label className={required ? 'required' : undefined} htmlFor={id}>{label}{optional && <span className="muted"> · 选填</span>}</label>
     {multiline ? <textarea {...attributes} rows={3}/> : <input {...attributes} type={type}/>}
   </div>;
 }

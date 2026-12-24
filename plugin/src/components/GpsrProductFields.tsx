@@ -43,12 +43,12 @@ export function GpsrProductFields({ draft, onField, names, sectionId, onImported
     </div>
     <p className="helper">导入、提炼或翻译时，相关品名和语言会发送至品名服务。请核对短品名和译文后再导出。</p>
     {names.message && <p className="export-message" role="status">{names.message}</p>}
-    <TextField label="中文品名" value={draft.productName.zh} onChange={(value) => names.setName('zh', value)} maxLength={labelNameLimit}/>
+    <TextField label="中文品名" value={draft.productName.zh} onChange={(value) => names.setName('zh', value)} required maxLength={labelNameLimit}/>
     {gpsrLabelLanguages.map((language) => <div className="gpsr-language-field" key={language}>
-        <TextField label={languageLabels[language]} value={draft.productName[language]} onChange={(value) => names.setName(language, value)} maxLength={labelNameLimit}/>
+        <TextField label={languageLabels[language]} value={draft.productName[language]} onChange={(value) => names.setName(language, value)} required maxLength={labelNameLimit}/>
         <small>中文对照：{draft.productName.zh || '尚未生成，请翻译或填写中文品名'}</small>
       </div>)}
-    <div className="field"><label htmlFor={materialId}>产品材质</label><select id={materialId} value={draft.material} onChange={(event) => onField('material', event.target.value as GpsrLabelDraft['material'])}>
+    <div className="field"><label className="required" htmlFor={materialId}>产品材质</label><select id={materialId} required value={draft.material} onChange={(event) => onField('material', event.target.value as GpsrLabelDraft['material'])}>
       <option value="">请选择材质</option>
       {materialOptions.map(({ id, label, ro, bg, hu }) => (
         <option key={id} value={id}>{label} · {ro} / {bg} / {hu}</option>
@@ -56,9 +56,9 @@ export function GpsrProductFields({ draft, onField, names, sectionId, onImported
       <option value="custom">其他材质（手动填写）</option>
     </select></div>
     {draft.material === 'custom' && gpsrLabelLanguages.map((language) => <TextField key={language}
-      label={`材质 · ${languageLabels[language]}`} value={draft.customMaterial?.[language] ?? ''} maxLength={80}
+      label={`材质 · ${languageLabels[language]}`} value={draft.customMaterial?.[language] ?? ''} required maxLength={80}
       onChange={(value) => onField('customMaterial', { ro: '', bg: '', hu: '', ...draft.customMaterial, [language]: value })}/>)}
-    <TextField label="产品编号" value={draft.model} onChange={(value) => onField('model', value)} maxLength={80}/>
+    <TextField label="产品编号" value={draft.model} onChange={(value) => onField('model', value)} required maxLength={80}/>
     <TextField label="产品尺寸" value={draft.productSize ?? ''} onChange={(value) => onField('productSize', value)} optional maxLength={80}/>
   </Section>;
 }

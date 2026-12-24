@@ -108,6 +108,24 @@ export function read1688Offer(): { title: string; attributes: OfferAttribute[]; 
   for (const script of document.querySelectorAll('script')) {
     for (const value of jsonValues(script.textContent ?? '')) collectJsonAttributes(value);
   }
+  const skuGroups: { label: string; values: string[] }[] = [];
+  const cleanOption = (value: string) => value.replace(/¥\s*[\d,.]+|￥\s*[\d,.]+/g, '')
+    .replace(/库存\s*[\d,.]+\s*(?:件|个|双|套)?/g, '').replace(/(?:加入购物车|立即购买|已选|价格|数量)/g, '')
+    .replace(/\s+/g, ' ').trim();
+  const skuRoot = document.querySelector('#skuSelection');
+  for (const feature of skuRoot?.querySelectorAll('.feature-item') ?? []) {
+    const label = text(feature.querySelector('.feature-item-label')).replace(/[：:]$/, '').trim();
+    if (!label) continue;
+    const buttons = Array.from(feature.querySelectorAll('button.sku-filter-button, .sku-filter-button[role="button"]'));
+    const expandedItems = Array.from(feature.querySelectorAll('.expand-view-item'));
+    const fallbackItems = Array.from(feature.querySelectorAll('[class*="sku-item"], [class*="skuItem"], [data-sku]'));
+    const options = buttons.length ? buttons : expandedItems.length ? expandedItems : fallbackItems;
+    const values = [...new Set(options.map((option) => cleanOption(
+      text(option.querySelector('.label-name')) || option.getAttribute('data-sku') || option.getAttribute('title')
+        || option.getAttribute('aria-label') || text(option),
+    )).filter((value) => value && value.length <= 80 && !/^(?:选择|库存|价格|数量|规格|确定|取消)$/i.test(value)))];
+    if (values.length) skuGroups.push({ label, values });
+  }
   const skus: string[] = [];
   const skuSeen = new Set<string>();
   const addSku = (value: string) => {
@@ -117,21 +135,24 @@ export function read1688Offer(): { title: string; attributes: OfferAttribute[]; 
       skus.push(normalized);
     }
   };
-  for (const element of document.querySelectorAll('[class*="sku"], [class*="Sku"], [data-sku], [class*="prop-item"]')) {
-    const value = text(element);
-    if (value && value.length <= 120 && !/^(?:选择|库存|价格|数量|规格)$/i.test(value)) addSku(value);
-  }
-  for (const script of document.querySelectorAll('script')) {
-    for (const value of jsonValues(script.textContent ?? '')) {
-      const visit = (item: unknown) => {
-        if (Array.isArray(item)) { item.forEach(visit); return; }
-        if (!item || typeof item !== 'object') return;
-        const record = item as Record<string, unknown>;
-        const label = record.name ?? record.label ?? record.value ?? record.text;
-        if (typeof label === 'string' && /sku|规格|颜色|尺码|尺寸/i.test(String(record.type ?? record.name ?? ''))) addSku(label);
-        Object.values(record).forEach(visit);
-      };
-      visit(value);
+  const skuSelector = '#skuSelection [class~="sku-item"], #skuSelection [class*="skuItem"], #skuSelection [data-sku]';
+  if (skuGroups.length) {
+    const uniqueGroups = skuGroups.filter((group, index, groups) => groups.findIndex((candidate) =>
+      candidate.label === group.label && candidate.values.join('\u0000') === group.values.join('\u0000')) === index);
+    const combinations = uniqueGroups.reduce<string[]>((rows, group) => rows.length
+      ? rows.flatMap((row) => group.values.map((value) => `${row} / ${value}`)).slice(0, 300)
+      : group.values.slice(0, 300), []);
+    combinations.forEach(addSku);
+  } else {
+    const nestedSkuSelector = '[class~="sku-item"], [class*="skuItem"], [data-sku]';
+    for (const element of document.querySelectorAll(skuSelector)) {
+      // 只取 SKU 项本身，跳过嵌套容器，避免把整组规格和价格拼成一条垃圾规格。
+      if (element.querySelector(nestedSkuSelector)) continue;
+      const value = element.getAttribute('data-sku')?.trim()
+        || element.getAttribute('title')?.trim()
+        || Array.from(element.children).map(text).filter(Boolean).join(' ')
+        || text(element);
+      if (value && value.length <= 120 && !/^(?:选择|库存|价格|数量|规格)$/i.test(value)) addSku(value);
     }
   }
   return { title, attributes, skus };

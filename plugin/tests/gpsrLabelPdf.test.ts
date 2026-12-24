@@ -28,7 +28,7 @@ describe('GPSR 标签 PDF', () => {
     const labelText = layout.lines.map((line) => line.text).join('\n');
     expect(labelText.replace(/\s+/g, ' ')).toContain('Product Name: Căști Bluetooth/Bluetooth слушалки/Bluetooth fülhallgató');
     expect(labelText).toContain('Product Material: Plastic/Пластмаса/Műanyag');
-    expect(labelText).toContain('Batch Number: v2024122719');
+    expect(labelText).toContain('Batch Number: B003');
     expect(labelText.match(/Address: /g)).toHaveLength(2);
     expect(labelText).not.toMatch(/Adress:|Adresa:/);
     expect(labelText.indexOf('Manufacturer: Shenzhen Audio Co Ltd')).toBeLessThan(labelText.indexOf('Name: EU Safety SRL'));

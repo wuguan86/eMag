@@ -9,6 +9,7 @@ import { useProfitVat } from './useProfitVat';
 import { matchCommission } from '../config/commissionRules';
 import { formatVoucherSummary, resolveVoucherPriceRon } from '../utils/voucher';
 import profitStyles from './profit.css?inline';
+import { ProductReferenceBar } from './ProductReferenceBar';
 
 const validMode = (value: unknown): value is ProfitSettings['shippingMode'] => value === 'fixed' || value === 'weight';
 const positive = (value: unknown): value is number => isNonnegative(value) && value > 0;
@@ -61,6 +62,7 @@ export function ProfitCalculator({ product, suggestedSalePrice = null }: { produ
   return <>
     <style>{profitStyles}</style>
     <Section title="利润计算" detail={product ? '失焦或按 Enter 更新' : '手动输入商品售价与成本'}>
+      {product && <ProductReferenceBar product={product}/>}
       <ProfitResultCard result={result}/>
       <div className="field"><label htmlFor="profit-market">VAT 参考站点</label><select id="profit-market" value={market} onChange={(event) => {
         setMarket(event.target.value as ProfitSettings['market']);
