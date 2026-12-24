@@ -49,7 +49,7 @@ describe('利润面板提交与校验', () => {
     view.rerender(<ProfitCalculator product={{ ...product, productId: 'SITETEST', title: '更新标题' }}/>);
     expect((screen.getByLabelText('VAT 税率') as HTMLInputElement).value).toBe('5');
     fireEvent.change(screen.getByLabelText('履约模式'), { target: { value: 'fbe' } });
-    expect((screen.getByLabelText('FBE / 当地费用') as HTMLInputElement).value).toBe('15');
+    expect((screen.getByLabelText('FBE 配送费') as HTMLInputElement).value).toBe('15');
   });
 
   it('按类目匹配佣金，手调不受异步类目变化影响，支持恢复自动', () => {
@@ -222,14 +222,14 @@ describe('利润面板提交与校验', () => {
     commitNumber('高', '44');
     commitNumber('单件重量', '20');
     expect(screen.getByText(/可进 Easybox（小格）/)).toBeTruthy();
-    expect(container.querySelector('.profit-result .result-value')!.textContent).toBe(profit);
+    expect(container.querySelector('.profit-result .result-value')!.textContent).not.toBe(profit);
     fireEvent.change(screen.getByLabelText('头程计费'), { target: { value: 'weight' } });
     expect((screen.getByLabelText('单件重量') as HTMLInputElement).value).toBe('20');
     commitNumber('单件重量', '20.01');
     expect(screen.getByText(/超出 Easybox 最大规格或限重/)).toBeTruthy();
   });
 
-  it('保留两种履约模式费用，提交退货损耗和 FBM 清关费后更新结果', () => {
+  it('保留两种履约模式费用并在 FBM 下更新退货损耗', () => {
     const { container } = render(<ProfitCalculator product={{ ...product, productId: 'FBMTEST' }}/>);
     fireEvent.change(screen.getByLabelText('头程计费'), { target: { value: 'fixed' } });
     fireEvent.change(screen.getByLabelText('履约模式'), { target: { value: 'fbm' } });
@@ -239,12 +239,9 @@ describe('利润面板提交与校验', () => {
     const before = profit();
     commitNumber('退货损耗率', '10');
     expect(profit()).not.toBe(before);
-    const beforeClearance = profit();
-    commitNumber('跨境小包清关/处理费', '25');
-    expect(profit()).not.toBe(beforeClearance);
     fireEvent.change(screen.getByLabelText('履约模式'), { target: { value: 'fbe' } });
-    expect(screen.queryByLabelText('跨境小包清关/处理费')).toBeNull();
+    expect(screen.queryByLabelText('当地运费')).toBeNull();
     fireEvent.change(screen.getByLabelText('履约模式'), { target: { value: 'fbm' } });
-    expect((screen.getByLabelText('跨境小包清关/处理费') as HTMLInputElement).value).toBe('25');
+    expect(screen.getByLabelText('当地运费')).toBeTruthy();
   });
 });

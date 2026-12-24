@@ -49,7 +49,7 @@ export interface ProfitSettings {
   exchangeRate: number;
   vatRate: number;
   commissionRate: number;
-  shippingMode: 'fixed' | 'weight';
+  shippingMode: 'fixed' | 'weight' | 'volume';
   shippingRmb: number;
   weightKg: number | null;
   ratePerKg: number | null;
@@ -59,7 +59,10 @@ export interface ProfitSettings {
   settlementLossRate: number;
   smallOrderThresholdRon: number;
   includeSmallOrderFee: boolean;
-  fbmClearanceFeeRon?: number;
+  adRate?: number;
+  geniusEnabled?: boolean;
+  geniusFeeRon?: number;
+  storageFeeRon?: number;
   returnLossRate?: number;
 }
 
@@ -80,6 +83,9 @@ export interface ProfitResult {
   commissionRon: number;
   smallOrderFeeRate: number;
   localFeeRon: number;
+  adFeeRon: number;
+  geniusFeeRon: number;
+  storageFeeRon: number;
   clearanceFeeRon: number;
   returnLossRmb: number;
   settlementLossRmb: number;
