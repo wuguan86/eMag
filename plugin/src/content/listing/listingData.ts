@@ -16,7 +16,11 @@ const isLowReview = (product: ListingProduct) => product.reviewCount !== null &&
 const average = (values: readonly number[]) => values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
 const ratio = (count: number, total: number) => total ? count / total : null;
 const known = (value: number | null): value is number => value !== null;
-const brandKey = (value: string) => normalizeReference(value).replace(/['’‘`]/gu, '');
+
+export function listingBrandKey(brand: ListingProduct['brand']) {
+  const key = normalizeReference(brand ?? '').replace(/['’‘`]/gu, '');
+  return ['', '—', '未识别', 'oem', '疑似oem', '疑似 oem'].includes(key) ? null : key;
+}
 
 export function calculateListingKpis(products: readonly ListingProduct[]) {
   const prices = new Map<EmagCurrency, number[]>();
@@ -28,8 +32,8 @@ export function calculateListingKpis(products: readonly ListingProduct[]) {
     prices.set(price.currency, values);
   }
   for (const { brand } of products) {
-    if (!brand || ['—', '未识别', 'oem'].includes(normalizeReference(brand))) continue;
-    const key = brandKey(brand);
+    const key = listingBrandKey(brand);
+    if (!brand || !key) continue;
     const current = brandCounts.get(key);
     brandCounts.set(key, { name: current?.name ?? brand, count: (current?.count ?? 0) + 1 });
   }

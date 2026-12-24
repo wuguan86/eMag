@@ -40,7 +40,8 @@ describe('列表卡片解析', () => {
       ['kahve dunyasi', { name: 'Kahve Dünyası', count: 4 }],
       ['jacobs', { name: 'Jacobs', count: 120 }],
       ['tassimo', { name: 'Tassimo', count: 80 }],
-      ['l or', { name: "L'or", count: 65 }],
+      ['davidoff', { name: 'Davidoff', count: 90 }],
+      ['lor', { name: "L'or", count: 65 }],
       ['nespresso', { name: 'Nespresso', count: 300 }],
       ['oem', { name: 'OEM', count: 1000 }],
     ]);
@@ -48,6 +49,7 @@ describe('列表卡片解析', () => {
     expect(matchListingBrandCandidates('Cafea Kahve Dunyasi', brands)).toBe('Kahve Dünyası');
     expect(matchListingBrandCandidates('Cafea capsule Jacobs Tassimo', brands)).toBe('Jacobs');
     expect(matchListingBrandCandidates('Capsule cafea L’OR Espresso Splendente, compatibile cu sistemul Nespresso', brands)).toBe("L'or");
+    expect(matchListingBrandCandidates('Cafea capsule Davidoff Crema Intense Lungo, compatibile Nespresso', brands)).toBe('Davidoff');
     expect(matchListingBrandCandidates('Capsule compatibile cu sistemul Nespresso', brands)).toBeNull();
     expect(matchListingBrandCandidates('CoffeeCompatible accessory', brands)).toBeNull();
   });

@@ -96,7 +96,21 @@ button:disabled { opacity: .55; cursor: default; }
   overscroll-behavior: contain;
 }
 .overview { padding: 9px clamp(12px, 2vw, 28px) 10px; background: #f3f7fd; border-bottom: 1px solid var(--line); }
-.overview h3 { font-size: 12px; margin: 0 0 7px; color: #2c4f7f; }
+.overview-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.overview-heading h3 { font-size: 12px; margin: 0; color: #2c4f7f; }
+.overview-heading small { color: var(--muted); font-size: 11px; }
+.analysis-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-inline-start: auto;
+  padding: 2px 5px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--blue);
+  font-size: 12px;
+}
+.analysis-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
 .metrics { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px 0; margin: 0; }
 .metric { flex: 1 0 auto; padding: 0 clamp(8px, 1.3vw, 18px); border-inline-start: 1px solid var(--line); }
 .metric:first-child { border-inline-start: 0; padding-inline-start: 0; }
@@ -105,6 +119,120 @@ button:disabled { opacity: .55; cursor: default; }
 .metric .metric-detail { display: block; color: var(--muted); font-weight: 400; font-size: 11px; }
 .price-metric { display: block; }
 .price-metric + .price-metric { margin-top: 4px; }
+.market-charts {
+  display: grid;
+  grid-template-columns: minmax(210px, .8fr) minmax(270px, 1.1fr) minmax(0, 2.2fr);
+  gap: 8px;
+  margin-top: 8px;
+}
+.analysis-card { min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 7px; background: #fff; }
+.analysis-card h4 { margin: 0 0 5px; color: #2c4f7f; font-size: 12px; }
+.competition-card { position: relative; }
+.competition-help {
+  position: absolute;
+  top: 5px;
+  inset-inline-end: 6px;
+  display: grid;
+  padding: 3px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+.competition-summary { display: flex; align-items: center; gap: 6px 10px; }
+.competition-gauge { width: min(47%, 120px); height: auto; flex: none; overflow: visible; }
+.gauge-arc { fill: none; stroke: var(--arc); stroke-width: 7; }
+.competition-card .green { --arc: #20a46b; --level-bg: #e7f7ef; --level-ink: #176443; }
+.competition-card .lime { --arc: #94b932; --level-bg: #f1f6d9; --level-ink: #4b620f; }
+.competition-card .orange { --arc: #e59025; --level-bg: #fff1dc; --level-ink: #824700; }
+.competition-card .red { --arc: #d8585f; --level-bg: #fcebed; --level-ink: #972f3d; }
+.competition-gauge line { stroke: var(--ink); stroke-width: 2.5; stroke-linecap: round; }
+.competition-gauge circle { fill: var(--ink); }
+.competition-gauge text { fill: var(--muted); font-size: 10px; }
+.competition-score { font-size: 25px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.competition-score small { font-size: 11px; font-weight: 400; color: var(--muted); }
+.competition-level {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--level-bg);
+  color: var(--level-ink);
+  font-size: 11px;
+  font-weight: 600;
+}
+.competition-guidance { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; }
+.competition-warning { margin: 4px 0 0; color: #824700; font-size: 11px; }
+.competition-tooltip {
+  position: absolute;
+  z-index: 2;
+  visibility: hidden;
+  top: 29px;
+  inset-inline: 8px;
+  padding: 7px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  box-shadow: 0 4px 15px #17233a26;
+  font-size: 11px;
+}
+.competition-card:is(:hover, :focus-within) .competition-tooltip { visibility: visible; }
+.competition-tooltip p { margin: 0 0 4px; font-weight: 650; }
+.competition-tooltip dl, .competition-tooltip dd { margin: 0; }
+.competition-tooltip dl > div { display: flex; justify-content: space-between; gap: 6px; padding: 2px 0; }
+.competition-tooltip dd { font-weight: 650; font-variant-numeric: tabular-nums; }
+.competition-tooltip small { color: var(--muted); font-size: inherit; }
+.concentration-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin: 0; }
+.concentration-metrics > div { padding-inline-start: 6px; border-inline-start: 1px solid var(--line); }
+.concentration-metrics > div:first-child { padding-inline-start: 0; border-inline-start: 0; }
+.concentration-metrics dt { color: var(--muted); font-size: 11px; }
+.concentration-metrics dd { margin: 1px 0 0; font-size: 17px; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.concentration-metrics .concentration-tag {
+  display: inline-block;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: #fff1dc;
+  color: #824700;
+  font-size: 11px;
+}
+.unknown-share { display: block; margin-top: 5px; color: var(--muted); font-size: 11px; }
+.price-bands {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 92px), 1fr));
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.price-band {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  padding: 4px 5px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: #f5f7fa;
+  color: #345478;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.price-band strong { color: var(--ink); }
+.price-band[data-heat="1"] { background: #edf5ff; }
+.price-band[data-heat="2"] { background: #e1eeff; }
+.price-band[data-heat="3"] { background: #d3e7ff; }
+.price-band[data-heat="4"] { background: #c4deff; }
+.price-band[data-heat="5"] { background: #b3d3fa; }
+.price-band[data-opportunity] { border-color: #398262; }
+.opportunity-tag { margin-top: 2px; padding: 0 4px; border-radius: 3px; background: #e7f7ef; color: #176443; font-weight: 650; }
+.heatmap-empty { margin: 0; color: var(--muted); font-size: 11px; }
+@media (max-width: 1060px) {
+  .market-charts { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); }
+  .heatmap-card { grid-column: 1 / -1; }
+}
+@media (max-width: 520px) {
+  .market-charts { grid-template-columns: minmax(0, 1fr); }
+}
 .toolbar, .table-caption {
   display: flex;
   flex-wrap: wrap;

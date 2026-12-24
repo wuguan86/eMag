@@ -54,4 +54,37 @@ describe('批量选品抽屉', () => {
     expect(table().getByRole('columnheader', { name: '卖家' })).toBeDefined();
     expect(table().queryByText('Partner')).toBeNull();
   });
+
+  it('折叠市场分析后保留明细表，并按本页评论数展示热力图和估算值', () => {
+    render(<ListingPanel products={[
+      { ...item, brand: 'Coffee', price: { amount: 28, currency: 'RON' }, reviewCount: 120 },
+      { ...item, id: 'B2', title: '咖啡', brand: '疑似OEM', price: { amount: 45, currency: 'RON' }, reviewCount: 15,
+        isPromoted: false, isGenius: false },
+    ]} refresh={vi.fn()}/>);
+    fireEvent.click(launcher());
+    expect(screen.getByText('TOP 10 商品销量占比').parentElement?.textContent).toContain('100.0%');
+    expect(screen.getByText('赛道月参考销量（估算）').parentElement?.textContent).toContain('1,350');
+    expect(screen.getByText('销量及占比基于当前页商品评论数估算')).toBeDefined();
+    expect(screen.getByText('价格带热力分布')).toBeDefined();
+    fireEvent.mouseEnter(screen.getByRole('button', { name: '查看竞争指数明细' }));
+    expect(screen.getByRole('tooltip').textContent).toContain('市场拥挤度');
+    fireEvent.click(screen.getByRole('button', { name: '收起分析' }));
+    expect(screen.getByRole('region', { name: '选品数据表' })).toBeDefined();
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '展开分析' }));
+    expect(screen.getByRole('tooltip')).toBeDefined();
+  });
+
+  it('评论样本少于 30 时隐藏集中度警示并提示样本偏少', () => {
+    render(<ListingPanel products={[
+      { ...item, brand: 'Coffee', reviewCount: 10 },
+      { ...item, id: 'B2', brand: 'Coffee', reviewCount: 5, isPromoted: false },
+    ]} refresh={vi.fn()}/>);
+    fireEvent.click(launcher());
+    expect(screen.getByText('TOP 10 商品销量占比').parentElement?.textContent).toContain('100.0%');
+    expect(screen.getByText('TOP 10 品牌销量占比').parentElement?.textContent).toContain('100.0%');
+    expect(screen.queryByText('头部垄断高')).toBeNull();
+    expect(screen.queryByText('存在品牌壁垒')).toBeNull();
+    expect(screen.getByText('评论样本偏少，集中度提示暂不显示')).toBeDefined();
+  });
 });

@@ -1,45 +1,18 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Box, ChevronLeft, Maximize2, Minimize2, Minus, X } from 'lucide-react';
 import { downloadBlob } from '../../utils/imageDownload';
-import { formatPagePrice } from '../../utils/productSignals';
 import { start1688ImageSearch } from '../../utils/start1688ImageSearch';
-import { calculateListingKpis, filterAndSortListing, formatListingCsv, type ListingFilters, type ListingSort, type SortField } from './listingData';
+import { filterAndSortListing, formatListingCsv, type ListingFilters, type ListingSort, type SortField } from './listingData';
 import type { ListingProduct } from './listingProduct';
+import { ListingOverview } from './ListingOverview';
 import { ListingTable } from './ListingTable';
 
 const initialFilters: ListingFilters = { excludePromoted: false, lowReviewsOnly: false, geniusOnly: false, keyword: '' };
-const percent = (value: number | null) => value === null ? '—' : (value * 100).toFixed(1) + '%';
-const displayAverage = (value: number | null, digits: number) => value?.toFixed(digits) ?? '—';
-
-function Metric({ label, value, detail }: { label: string; value: ReactNode; detail?: ReactNode }) {
-  return <div className="metric"><dt>{label}</dt><dd>{value}</dd>{detail && <dd className="metric-detail">{detail}</dd>}</div>;
-}
-
-function ListingOverview({ products }: { products: readonly ListingProduct[] }) {
-  const kpis = calculateListingKpis(products);
-  return <section className="overview" aria-labelledby="market-overview">
-    <h3 id="market-overview">市场概览</h3>
-    <dl className="metrics">
-      <Metric label="本页商品" value={kpis.total + ' 款'} detail={'Promovat ' + kpis.promoted + ' 款'}/>
-      <Metric label="平均售价 / 价格区间" value={kpis.prices.length ? kpis.prices.map(({ currency, average, min, max }) =>
-        <span className="price-metric" key={currency}>
-          <span>{formatPagePrice({ amount: average, currency })}</span>
-          <span className="metric-detail">{formatPagePrice({ amount: min, currency })} ~ {formatPagePrice({ amount: max, currency })}</span>
-        </span>) : '—'}/>
-      <Metric label="平均评分" value={displayAverage(kpis.averageRating, 2)}/>
-      <Metric label="平均评论数" value={displayAverage(kpis.averageReviewCount, 1)}/>
-      <Metric label="低评论新品机会占比" value={percent(kpis.lowReviewShare)}
-        detail={'少于 10 条 · 已识别 ' + kpis.reviewCoverage + '/' + kpis.total}/>
-      <Metric label="Genius 占比" value={percent(kpis.geniusShare)}/>
-      <Metric label="Top 1 品牌占比" value={kpis.topBrand ? kpis.topBrand.name + ' · ' + percent(kpis.topBrand.share) : '—'}
-        detail={kpis.topBrand ? kpis.topBrand.count + '/' + kpis.total + ' 款' : undefined}/>
-    </dl>
-  </section>;
-}
 
 export function ListingPanel({ products, refresh }: { products: readonly ListingProduct[]; refresh: () => number }) {
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [analysisExpanded, setAnalysisExpanded] = useState(true);
   const [filters, setFilters] = useState(initialFilters);
   const [sort, setSort] = useState<ListingSort | null>(null);
   const [refreshNote, setRefreshNote] = useState('');
@@ -90,7 +63,7 @@ export function ListingPanel({ products, refresh }: { products: readonly Listing
         </div>
       </header>
       <div className="body-scroll">
-        <ListingOverview products={products}/>
+        <ListingOverview products={products} expanded={analysisExpanded} onToggle={() => setAnalysisExpanded((current) => !current)}/>
         <div className="toolbar">
           <div className="filters" role="group" aria-label="商品筛选">
             <input type="search" placeholder={showSeller ? '搜索标题、品牌、卖家或 ID' : '搜索标题、品牌或 ID'} aria-label="关键词搜索"

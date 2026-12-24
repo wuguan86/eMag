@@ -183,7 +183,7 @@ export function matchListingBrand(title: string | null, brands: ReadonlyMap<stri
 export function matchListingBrandCandidates(title: string | null, brands: ListingBrandDictionary) {
   if (!title || !brands.size) return null;
   const normalizedTitle = normalizeBrand(title);
-  const compatibilityPhrase = /\bcompatibil(?:a|e)?\s+cu\b/iu;
+  const compatibilityPhrase = /\bcompatibil(?:a|e)?(?:\s+cu)?\b/iu;
   const compatibilityPosition = compatibilityPhrase.exec(normalizedTitle)?.index;
   const titleForMatching = compatibilityPosition === undefined
     ? normalizedTitle : normalizedTitle.slice(0, compatibilityPosition).trim();

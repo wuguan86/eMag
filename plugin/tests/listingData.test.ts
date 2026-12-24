@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { calculateListingKpis, filterAndSortListing, formatListingCsv, type ListingFilters } from '../src/content/listing/listingData';
 import type { ListingProduct } from '../src/content/listing/listingProduct';
+import { calculateListingMarket } from '../src/content/listing/listingMarket';
+import { calculateListingPriceBands } from '../src/content/listing/listingPriceBands';
 
 const item = (details: Partial<ListingProduct>): ListingProduct => ({
   id: null, title: null, url: null, imageUrl: null, brand: null, price: null, originalPrice: null, discount: null,
@@ -40,6 +42,50 @@ describe('市场概览', () => {
       item({ brand: 'DeLonghi' }), item({ brand: 'De’Longhi' }), item({ brand: 'Philips' }), item({ brand: null }),
     ]);
     expect(result.topBrand).toEqual({ name: 'DeLonghi', count: 2, share: 0.5 });
+  });
+});
+
+describe('当前页市场分析', () => {
+  it('评论数缺失按零处理，并计算商品集中度、品牌集中度和竞争指数', () => {
+    const products = [
+      item({ brand: 'Brand A', reviewCount: 100, isPromoted: true }),
+      item({ brand: 'Brand A', reviewCount: 50 }),
+      item({ brand: '疑似OEM', reviewCount: 20 }),
+      item({ brand: 'Brand B', reviewCount: null }),
+    ];
+    const result = calculateListingMarket(products, {
+      promoted: 1, lowReviewShare: 0.25,
+    });
+    expect(result.totalReviews).toBe(170);
+    expect(result.medianReviewCount).toBe(35);
+    expect(result.topProductShare).toBe(100);
+    expect(result.topBrandShare).toBeCloseTo(150 / 170 * 100);
+    expect(result.unknownBrandShare).toBeCloseTo(20 / 170 * 100);
+    expect(result.estMonthlySales).toBe(1700);
+    expect(result.score).toBeGreaterThanOrEqual(0);
+    expect(result.score).toBeLessThanOrEqual(100);
+  });
+
+  it('零评论仍显示零占比和零估算销量，并为低需求蓝海附加提示', () => {
+    const result = calculateListingMarket([item({ brand: 'OEM', reviewCount: null })], {
+      promoted: 0, lowReviewShare: 1,
+    });
+    expect(result).toMatchObject({ totalReviews: 0, topProductShare: 0, topBrandShare: 0,
+      unknownBrandShare: 0, estMonthlySales: 0, lowDemand: true, score: 0 });
+  });
+
+  it('按币种和商品数分位划分价格带并统计机会带权重', () => {
+    const bands = calculateListingPriceBands([
+      item({ price: { amount: 10, currency: 'RON' }, reviewCount: 80 }),
+      item({ price: { amount: 20, currency: 'RON' }, reviewCount: 0 }),
+      item({ price: { amount: 30, currency: 'RON' }, reviewCount: null }),
+      item({ price: { amount: 40, currency: 'EUR' }, reviewCount: 50 }),
+      item({ price: null, reviewCount: 10 }),
+    ], 140);
+    expect(bands).toHaveLength(4);
+    expect(bands.filter(({ currency }) => currency === 'RON')).toHaveLength(3);
+    expect(bands.every(({ productShare, reviewShare }) => productShare >= 0 && reviewShare >= 0)).toBe(true);
+    expect(bands.every(({ opportunity }) => typeof opportunity === 'boolean')).toBe(true);
   });
 });
 
