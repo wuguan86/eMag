@@ -12,6 +12,22 @@ type Imported1688Fields = {
 
 const hosts1688 = new Set(['detail.1688.com', 'www.1688.com']);
 
+export async function readCurrent1688Skus(): Promise<string[]> {
+  if (!globalThis.chrome?.tabs || !globalThis.chrome.scripting) throw new Error('请在 1688 商品详情页使用“追加当前规格”。');
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (tab?.id === undefined || !tab.url) throw new Error('未找到当前 1688 商品标签页。');
+  let page: URL;
+  try { page = new URL(tab.url); }
+  catch { throw new Error('请在 1688 商品详情页使用“追加当前规格”。'); }
+  if (!hosts1688.has(page.hostname) || !/^\/offer\/\d+\.html$/.test(page.pathname)) {
+    throw new Error('请在 1688 商品详情页使用“追加当前规格”。');
+  }
+  const [result] = await chrome.scripting.executeScript<[], ReturnType<typeof read1688Offer>>({ target: { tabId: tab.id }, func: read1688Offer });
+  const skus = result?.result?.skus ?? [];
+  if (!skus.length) throw new Error('当前 1688 页面没有可追加的规格，请确认商品规格已加载。');
+  return skus;
+}
+
 function titleFromPage(): string {
   return document.querySelector('h1')?.textContent?.trim() || document.title.trim();
 }

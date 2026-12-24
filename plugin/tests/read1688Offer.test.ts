@@ -52,12 +52,12 @@ describe('1688 商品属性读取', () => {
     expect(read1688Offer().skus).toEqual(['蓝色']);
   });
 
-  it('从无固定 SKU 类名的颜色与尺码规格组生成组合', () => {
+  it('默认只读取首个规格组当前选中颜色与全部尺码', () => {
     document.body.innerHTML = `
       <div id="skuSelection">
         <div class="feature-item"><div class="feature-item-label">颜色</div><div>
           <button class="sku-filter-button"><span class="label-name">球刀黑色</span></button>
-          <button class="sku-filter-button"><span class="label-name">球刀蓝色</span></button>
+          <button class="sku-filter-button active"><span class="label-name">球刀蓝色</span></button>
         </div></div>
         <div class="feature-item"><div class="feature-item-label">尺码</div><div class="expand-view-list-wrapper"><div class="expand-view-list">
           <div class="expand-view-item v-flex">S【31-34】 ¥70 库存209双</div>
@@ -67,7 +67,6 @@ describe('1688 商品属性读取', () => {
       <table><tr><td>冰刀长度</td><td>咨询客服</td></tr></table>`;
 
     expect(read1688Offer().skus).toEqual([
-      '球刀黑色 / S【31-34】', '球刀黑色 / M【35-38】',
       '球刀蓝色 / S【31-34】', '球刀蓝色 / M【35-38】',
     ]);
   });

@@ -15,8 +15,9 @@ import { GpsrProductFields } from './GpsrProductFields';
 import { GpsrTraceabilityFields } from './GpsrTraceabilityFields';
 import { useGpsrProductNames } from './useGpsrProductNames';
 import { GpsrSkuBatchFields } from './GpsrSkuBatchFields';
+import { readCurrent1688Skus } from '../utils/productImport';
 
-export function GPSRLabelTab({ product }: { product: ProductSnapshot | null }) {
+export function GPSRLabelTab({ product, is1688Page = false }: { product: ProductSnapshot | null; is1688Page?: boolean }) {
   const container = useRef<HTMLDivElement>(null);
   const label = useGpsrLabelDraft();
   const names = useGpsrProductNames(label, product);
@@ -27,12 +28,39 @@ export function GPSRLabelTab({ product }: { product: ProductSnapshot | null }) {
   const [serviceOpen, setServiceOpen] = useState(false);
   const [batchMode, setBatchMode] = useState(false);
   const [skuRows, setSkuRows] = useState<GpsrSkuRow[]>([]);
+  const [appendStatus, setAppendStatus] = useState('');
   const onPreviewValidity = useCallback((valid: boolean) => setPreviewValid(valid), []);
   const data = useMemo(() => ({ draft: label.draft, euRep: companyFields.profile.euRep, manufacturer: companyFields.profile.manufacturer }), [label.draft, companyFields.profile.euRep, companyFields.profile.manufacturer]);
   const onImportedSkus = (skus: string[]) => {
     if (skus.length) {
       const numbers = createProductNumbers(skus.length, label.draft.model);
-      setSkuRows(skus.map((name, index) => ({ id: `${Date.now()}-${index}`, selected: true, name, batch: numbers[index], ean13: '' })));
+      setSkuRows(skus.map((name, index) => ({ id: crypto.randomUUID(), selected: true, name, batch: numbers[index], ean13: '' })));
+    }
+  };
+
+  const appendCurrentSkus = async () => {
+    setAppendStatus('正在读取 1688 当前规格…');
+    try {
+      const skus = await readCurrent1688Skus();
+      setSkuRows((currentRows) => {
+        const existingNames = new Set(currentRows.map((row) => row.name.trim()).filter(Boolean));
+        const newNames = [...new Set(skus.map((name) => name.trim()).filter((name) => name && !existingNames.has(name)))];
+        if (!newNames.length) return currentRows;
+        const base = label.draft.model.trim();
+        const foundLargestNumber = currentRows.reduce((largest, row) => {
+          const batch = row.batch.trim();
+          const suffix = batch.startsWith(base ? `${base}-` : 'SKU-') ? batch.slice((base ? `${base}-` : 'SKU-').length) : '';
+          return /^\d+$/.test(suffix) ? Math.max(largest, Number(suffix)) : largest;
+        }, 0);
+        const largestNumber = foundLargestNumber || currentRows.length;
+        const numbers = createProductNumbers(largestNumber + newNames.length, base).slice(largestNumber);
+        return [...currentRows, ...newNames.map((name, index) => ({ id: crypto.randomUUID(), selected: true, name, batch: numbers[index], ean13: '' }))];
+      });
+      const addedCount = skus.map((name) => name.trim()).filter((name, index, allNames) => name && allNames.indexOf(name) === index
+        && !skuRows.some((row) => row.name.trim() === name)).length;
+      setAppendStatus(addedCount ? `已追加 ${addedCount} 个当前规格。` : '当前规格均已存在，没有重复追加。');
+    } catch (error) {
+      setAppendStatus(error instanceof Error ? error.message : '读取 1688 当前规格失败，请重试。');
     }
   };
 
@@ -92,7 +120,8 @@ export function GPSRLabelTab({ product }: { product: ProductSnapshot | null }) {
           setBatchMode(true);
         }}>多 SKU 批量导出</button>
       </div>
-      {batchMode && <GpsrSkuBatchFields rows={skuRows} onAdd={() => setSkuRows((rows) => [...rows, { id: crypto.randomUUID(), selected: true, name: '', batch: '', ean13: '' }])}
+      {batchMode && <GpsrSkuBatchFields rows={skuRows} canAppend={is1688Page} appendStatus={appendStatus} onAppend={() => { void appendCurrentSkus(); }}
+        onAdd={() => setSkuRows((rows) => [...rows, { id: crypto.randomUUID(), selected: true, name: '', batch: '', ean13: '' }])}
         onChange={(id, key, value) => setSkuRows((rows) => rows.map((row) => row.id === id ? { ...row, [key]: value } : row))}
         onRemove={(id) => setSkuRows((rows) => rows.filter((row) => row.id !== id))}
         onNumber={() => setSkuRows((rows) => {

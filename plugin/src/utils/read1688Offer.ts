@@ -108,7 +108,7 @@ export function read1688Offer(): { title: string; attributes: OfferAttribute[]; 
   for (const script of document.querySelectorAll('script')) {
     for (const value of jsonValues(script.textContent ?? '')) collectJsonAttributes(value);
   }
-  const skuGroups: { label: string; values: string[] }[] = [];
+  const skuGroups: { label: string; values: string[]; selectedValues: string[] }[] = [];
   const cleanOption = (value: string) => value.replace(/¥\s*[\d,.]+|￥\s*[\d,.]+/g, '')
     .replace(/库存\s*[\d,.]+\s*(?:件|个|双|套)?/g, '').replace(/(?:加入购物车|立即购买|已选|价格|数量)/g, '')
     .replace(/\s+/g, ' ').trim();
@@ -120,11 +120,19 @@ export function read1688Offer(): { title: string; attributes: OfferAttribute[]; 
     const expandedItems = Array.from(feature.querySelectorAll('.expand-view-item'));
     const fallbackItems = Array.from(feature.querySelectorAll('[class*="sku-item"], [class*="skuItem"], [data-sku]'));
     const options = buttons.length ? buttons : expandedItems.length ? expandedItems : fallbackItems;
-    const values = [...new Set(options.map((option) => cleanOption(
+    const optionValues = options.map((option) => ({ option, value: cleanOption(
       text(option.querySelector('.label-name')) || option.getAttribute('data-sku') || option.getAttribute('title')
         || option.getAttribute('aria-label') || text(option),
-    )).filter((value) => value && value.length <= 80 && !/^(?:选择|库存|价格|数量|规格|确定|取消)$/i.test(value)))];
-    if (values.length) skuGroups.push({ label, values });
+    ) })).filter(({ value }) => value && value.length <= 80 && !/^(?:选择|库存|价格|数量|规格|确定|取消)$/i.test(value));
+    const values = [...new Set(optionValues.map(({ value }) => value))];
+    const selectedValues = [...new Set(optionValues.filter(({ option }) => {
+      const input = option.querySelector('input[type="radio"], input[type="checkbox"]');
+      const selectedDescendant = option.querySelector('[aria-pressed="true"], [aria-selected="true"], [data-selected="true"], .selected, .active, .checked, .current');
+      return option.getAttribute('aria-pressed') === 'true' || option.getAttribute('aria-selected') === 'true'
+        || option.getAttribute('data-selected') === 'true' || input instanceof HTMLInputElement && input.checked
+        || Boolean(selectedDescendant) || /selected|active|checked|current/i.test(String(option.className));
+    }).map(({ value }) => value))];
+    if (values.length) skuGroups.push({ label, values, selectedValues });
   }
   const skus: string[] = [];
   const skuSeen = new Set<string>();
@@ -139,9 +147,10 @@ export function read1688Offer(): { title: string; attributes: OfferAttribute[]; 
   if (skuGroups.length) {
     const uniqueGroups = skuGroups.filter((group, index, groups) => groups.findIndex((candidate) =>
       candidate.label === group.label && candidate.values.join('\u0000') === group.values.join('\u0000')) === index);
-    const combinations = uniqueGroups.reduce<string[]>((rows, group) => rows.length
-      ? rows.flatMap((row) => group.values.map((value) => `${row} / ${value}`)).slice(0, 300)
-      : group.values.slice(0, 300), []);
+    const combinations = uniqueGroups.reduce<string[]>((rows, group, index) => {
+      const values = index === 0 ? group.selectedValues.length ? group.selectedValues : group.values.slice(0, 1) : group.values;
+      return rows.length ? rows.flatMap((row) => values.map((value) => `${row} / ${value}`)).slice(0, 300) : values.slice(0, 300);
+    }, []);
     combinations.forEach(addSku);
   } else {
     const nestedSkuSelector = '[class~="sku-item"], [class*="skuItem"], [data-sku]';

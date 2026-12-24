@@ -79,7 +79,7 @@
 .section-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 17px; }
 .section-heading .muted { font-size: 10px; }
 .muted { color: #7d899c; font-size: 11px; }
-.field label.required::after, .gpsr-sku-row label.required::after { content: '*'; margin-left: 3px; color: #dc2626; font-weight: 700; }
+.field label.required::after { content: '*'; margin-left: 3px; color: #dc2626; font-weight: 700; }
 .product-summary { display: flex; gap: 15px; align-items: center; margin-bottom: 16px; }
 .product-image { width: 74px; height: 74px; object-fit: contain; border-radius: 7px; background: #f7f9fc; flex-shrink: 0; padding: 5px; }
 .placeholder { display: grid; place-items: center; color: #a3adc0; }
