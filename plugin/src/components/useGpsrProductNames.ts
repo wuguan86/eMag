@@ -49,20 +49,20 @@ export function useGpsrProductNames(label: ReturnType<typeof useGpsrLabelDraft>,
     }
   };
 
-  const importProduct = async (): Promise<string[]> => {
+  const importProduct = async (): Promise<{ skus: string[]; model: string }> => {
     const id = start('import', '正在读取商品信息…');
     const expected = label.currentDraft();
     try {
       const { source, fields, skus } = await readCurrentProduct(product);
-      if (!canApply(id, expected)) return [];
+      if (!canApply(id, expected)) return { skus: [], model: '' };
       const imported = label.applyProductImport(expected, source, fields);
       setPending('refine');
       setMessage('已导入原标题，正在提炼短品名…');
       await refineFromSource(id, source, imported);
-      return skus ?? [];
+      return { skus: skus ?? [], model: imported.model };
     } catch (error) {
       if (canApply(id, expected)) setMessage(error instanceof Error ? error.message : '商品标题读取失败，请重试。');
-      return [];
+      return { skus: [], model: '' };
     } finally { finish(id); }
   };
 

@@ -2,9 +2,10 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GPSRLabelTab } from '../src/components/GPSRLabelTab';
 import { flushStorage } from '../src/storage/localStore';
+import * as productImport from '../src/utils/productImport';
 
 beforeEach(() => { localStorage.clear(); vi.unstubAllGlobals(); });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe('GPSR 标签表单', () => {
   it('材质选项显示中文和三种当地语言', async () => {
@@ -34,6 +35,23 @@ describe('GPSR 标签表单', () => {
     expect(screen.getByLabelText(/产品尺寸/)).toBeTruthy();
     expect(screen.queryByLabelText('型号 · Model No.')).toBeNull();
     expect(screen.queryByLabelText('生产批次 · Batch No.')).toBeNull();
+  });
+
+  it('导入当前商品后自动按导入的基础编号生成 SKU 编号', async () => {
+    vi.spyOn(productImport, 'readCurrentProduct').mockResolvedValue({
+      source: { text: '测试商品', language: 'zh-CN' },
+      fields: { material: 'plastic', model: 'AM7206', productSize: '' },
+      skus: ['紫色 / S', '紫色 / M', '紫色 / L'],
+    });
+    vi.stubGlobal('chrome', { runtime: { sendMessage: async () => ({ ok: false, error: '提炼服务暂不可用。' }) } });
+    render(<GPSRLabelTab product={null}/>);
+    fireEvent.click(screen.getByRole('button', { name: '多 SKU 批量导出' }));
+    fireEvent.click(screen.getByRole('button', { name: '从当前商品导入' }));
+
+    await waitFor(() => expect((screen.getByLabelText('产品编号') as HTMLInputElement).value).toBe('AM7206'));
+    await waitFor(() => expect((screen.getByLabelText('产品编号 1') as HTMLInputElement).value).toBe('AM7206-1'));
+    expect((screen.getByLabelText('产品编号 2') as HTMLInputElement).value).toBe('AM7206-2');
+    expect((screen.getByLabelText('产品编号 3') as HTMLInputElement).value).toBe('AM7206-3');
   });
 
   it('清空重填时清除产品尺寸', () => {

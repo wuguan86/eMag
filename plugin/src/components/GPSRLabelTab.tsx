@@ -31,9 +31,9 @@ export function GPSRLabelTab({ product, is1688Page = false }: { product: Product
   const [appendStatus, setAppendStatus] = useState('');
   const onPreviewValidity = useCallback((valid: boolean) => setPreviewValid(valid), []);
   const data = useMemo(() => ({ draft: label.draft, euRep: companyFields.profile.euRep, manufacturer: companyFields.profile.manufacturer }), [label.draft, companyFields.profile.euRep, companyFields.profile.manufacturer]);
-  const onImportedSkus = (skus: string[]) => {
+  const onImportedProduct = ({ skus, model }: { skus: string[]; model: string }) => {
     if (skus.length) {
-      const numbers = createProductNumbers(skus.length, label.draft.model);
+      const numbers = createProductNumbers(skus.length, model);
       setSkuRows(skus.map((name, index) => ({ id: crypto.randomUUID(), selected: true, name, batch: numbers[index], ean13: '' })));
     }
   };
@@ -103,7 +103,7 @@ export function GPSRLabelTab({ product, is1688Page = false }: { product: Product
         container.current?.querySelector(`#${id}`)?.scrollIntoView({ block: 'start', behavior: 'auto' });
       }}>{title}</button>)}
     </nav>
-    <GpsrProductFields sectionId="gpsr-product" draft={label.draft} onField={label.setField} names={names} onImportedSkus={onImportedSkus}/>
+    <GpsrProductFields sectionId="gpsr-product" draft={label.draft} onField={label.setField} names={names} onImportedProduct={onImportedProduct}/>
     <CompanyFields sectionId="gpsr-eu-rep" company={companyFields.profile.euRep} onChange={(key, value) => updateCompany('euRep', key, value)} gpsr
       headingAction={<button className="gpsr-service-link" type="button" onClick={() => setServiceOpen(true)}>没有欧代？点击特惠办理</button>}/>
     <CompanyFields sectionId="gpsr-manufacturer" manufacturer company={companyFields.profile.manufacturer} onChange={(key, value) => updateCompany('manufacturer', key, value)} gpsr/>
