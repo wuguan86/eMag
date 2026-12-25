@@ -27,7 +27,7 @@ export function EasyboxFields({ productId, weightKg, onFbeEstimate }: { productI
     onFbeEstimate(findFbeOrderFee(length, width, height, weightKg));
   }, [length, width, height, weightKg, onFbeEstimate]);
   return <fieldset className="easybox-fields">
-    <legend>Easybox 包装尺寸 <span className="muted">· 选填</span></legend>
+    <legend>商品包装尺寸 <span className="muted">· 选填</span></legend>
     <div className="easybox-dimensions">
       {dimensions.map(({ key, label, value, onCommit }) => <NumberField key={key} label={label} suffix="cm" positive allowEmpty
         value={value} onCommit={onCommit} onValidity={(valid) => setInvalid((current) => ({ ...current, [key]: !valid }))}/>)}

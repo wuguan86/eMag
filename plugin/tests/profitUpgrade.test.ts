@@ -8,7 +8,7 @@ const input = { ...defaultProfitSettings, priceRon: 100, procurementRmb: 50, shi
 
 describe('利润计算新口径', () => {
   it('佣金和广告按不含税售价计提，按指定顺序计算回款和净利润', () => {
-    const result = calculateProfit({ ...input, commissionRate: 0.14, adRate: 0.03, includeSmallOrderFee: false })!;
+    const result = calculateProfit({ ...input, commissionRate: 0.14, adRate: 0.03 })!;
     const netPrice = 100 / 1.21;
     const sellerProceeds = netPrice - netPrice * 0.14 - netPrice * 0.03 - 5 - 2 - 4;
     const expected = (sellerProceeds - sellerProceeds * 0.01 - 5) * 1.58 - 50 - 10;
@@ -18,14 +18,12 @@ describe('利润计算新口径', () => {
     expect(round2(14.000000000000002)).toBe(14);
   });
 
-  it('Genius 开关、价格档位和小额订单门槛独立计费', () => {
+  it('Genius 开关和价格档位独立计费', () => {
     expect(calculateProfit({ ...input, priceRon: 39.99, geniusFeeRon: 3 })?.geniusFeeRon).toBe(3);
     expect(calculateProfit({ ...input, priceRon: 39, geniusFeeRon: 3 })?.geniusFeeRon).toBe(3);
     expect(calculateProfit({ ...input, priceRon: 50, geniusFeeRon: 5 })?.geniusFeeRon).toBe(5);
     expect(calculateProfit({ ...input, priceRon: 75, geniusFeeRon: 8 })?.geniusFeeRon).toBe(8);
     expect(calculateProfit({ ...input, priceRon: 100, geniusEnabled: false })?.geniusFeeRon).toBe(0);
-    expect(calculateProfit({ ...input, priceRon: 49, smallOrderThresholdRon: 50, includeSmallOrderFee: true })?.smallOrderFeeRate).toBe(0.02);
-    expect(calculateProfit({ ...input, priceRon: 50, smallOrderThresholdRon: 50, includeSmallOrderFee: true })?.smallOrderFeeRate).toBe(0);
   });
 
   it('按 PLC 外形与重量上限匹配 FBE 费用，并拒绝缺少尺寸重量', () => {

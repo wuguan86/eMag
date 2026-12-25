@@ -250,6 +250,15 @@ describe('利润面板提交与校验', () => {
     expect(screen.queryByLabelText('自发货 (FBM)')).toBeNull();
     expect(screen.queryByLabelText('当地运费')).toBeNull();
     expect(screen.getByLabelText('FBE 配送费')).toBeTruthy();
+    expect(screen.getByText(/商品包装尺寸/)).toBeTruthy();
+    expect(screen.queryByText(/小额订单附加费/)).toBeNull();
+    expect(screen.queryByLabelText('小额订单门槛')).toBeNull();
+    expect(screen.getByLabelText('自然月')).toBeTruthy();
+    expect((screen.getByLabelText('月仓储预估费') as HTMLInputElement).value).toBe('0');
+    expect(screen.getByText('新品30天免仓储费，超期可手动填入')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('自然月'), { target: { value: '4' } });
+    expect((screen.getByLabelText('自然月') as HTMLSelectElement).value).toBe('4');
+    expect(screen.getByRole('heading', { name: '模块 ③ 仓库管理' })).toBeTruthy();
     expect(container.querySelector('.profit-result .result-value')).toBeTruthy();
   });
 });

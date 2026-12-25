@@ -13,6 +13,7 @@ import { ProductReferenceBar } from './ProductReferenceBar';
 
 const validMode = (value: unknown): value is ProfitSettings['shippingMode'] => value === 'fixed' || value === 'weight' || value === 'volume';
 const positive = (value: unknown): value is number => isNonnegative(value) && value > 0;
+const validNaturalMonth = (value: unknown): value is number => Number.isInteger(value) && Number(value) >= 1 && Number(value) <= 12;
 const percentage = (value: unknown): value is number => isNonnegative(value) && value <= 100;
 const rate = (value: unknown): value is number => isNonnegative(value) && value <= 1;
 const nullableRate = (value: unknown): value is number | null => value === null || rate(value);
@@ -26,14 +27,13 @@ export function ProfitCalculator({ product, suggestedSalePrice = null }: { produ
   const commissionRate = commissionOverride ?? matchedCommission.rate;
   const [fbeFee, setFbeFee] = useLocalValue('profit.fbeLocalFeeRon', 15, isNonnegative);
   const [storageFeeRon, setStorageFeeRon] = useLocalValue('profit.storageFeeRon', 0, isNonnegative);
+  const [storageMonth, setStorageMonth] = useLocalValue('profit.storageNaturalMonth', new Date().getMonth() + 1, validNaturalMonth);
   const [geniusEnabled, setGeniusEnabled] = useLocalValue('profit.geniusEnabled', true, (value): value is boolean => typeof value === 'boolean');
   const [geniusManual, setGeniusManual] = useState(false);
   const [geniusFeeRon, setGeniusFeeRon] = useLocalValue('profit.geniusFeeRon', 3, isNonnegative);
   const [adRate, setAdRate] = useLocalValue('profit.adRate', 0, rate);
   const [returnLossRate, setReturnLossRate] = useLocalValue('profit.returnLossRate', 0.05, rate);
   const [settlementLossRate, setSettlementLossRate] = useLocalValue('profit.settlementLossRate', defaultProfitSettings.settlementLossRate, rate);
-  const [smallOrderThresholdRon, setSmallOrderThresholdRon] = useLocalValue('profit.smallOrderThresholdRon', 250, positive);
-  const [includeSmallOrderFee, setIncludeSmallOrderFee] = useLocalValue('profit.includeSmallOrderFee', false, (value): value is boolean => typeof value === 'boolean');
   const [shippingMode, setShippingMode] = useLocalValue('profit.shippingMode', 'fixed' as ProfitSettings['shippingMode'], validMode);
   const [shippingRmb, setShippingRmb] = useLocalValue('profit.shippingRmb', 12, isNonnegative);
   const [weightKg, setWeightKg] = useLocalValue<number | null>('profit.weightKg', null, isNullableNonnegative);
@@ -52,9 +52,8 @@ export function ProfitCalculator({ product, suggestedSalePrice = null }: { produ
   const invalidCost = Object.entries(invalid).some(([key, value]) => value && (key !== 'weight' || shippingMode === 'weight'));
   const result = invalidCost ? null : calculateProfit({ priceRon, procurementRmb, exchangeRate, vatRate, commissionRate, shippingMode,
     shippingRmb, weightKg, productCount, ratePerKg, market, fulfillmentMode: 'fbe', localFeeRon: fbeFee, returnLossRate, settlementLossRate,
-    smallOrderThresholdRon, includeSmallOrderFee, adRate, geniusEnabled, geniusFeeRon, storageFeeRon });
+    adRate, geniusEnabled, geniusFeeRon, storageFeeRon });
   const singleItemWeightKg = weightKg === null ? null : weightKg / productCount;
-  const smallOrder = priceRon !== null && priceRon > 0 && priceRon < smallOrderThresholdRon;
   const validity = (key: string) => (valid: boolean) => setInvalid((current) => ({ ...current, [key]: !valid }));
   const applySalePrice = (value: number | null) => {
     if (product) setSaleOverride(value); else setManualSalePriceRon(value);
@@ -82,16 +81,19 @@ export function ProfitCalculator({ product, suggestedSalePrice = null }: { produ
     </div></div>
     <div className="profit-group"><h3>模块 ② 尾程费用</h3><div className="form-grid">
       <NumberField label="FBE 配送费" value={fbeFee} suffix="RON" onCommit={(value) => { if (value !== null) setFbeFee(value); }} onValidity={validity('localFee')}/>
-      <NumberField label="月仓储预估费" value={storageFeeRon} suffix="RON" onCommit={(value) => { if (value !== null) setStorageFeeRon(value); }} onValidity={validity('storage')}/>
     </div><EasyboxFields key={product?.productId ?? 'manual'} productId={product?.productId ?? 'manual'} weightKg={invalid.weight || invalid.quantity ? null : singleItemWeightKg} onFbeEstimate={onFbeEstimate}/></div>
-    <div className="profit-group"><h3>模块 ③ 平台相关费用</h3><div className="form-grid">
+    <div className="profit-group"><h3>模块 ③ 仓库管理</h3><div className="form-grid">
+      <div className="field"><label htmlFor="storage-natural-month">自然月</label><select id="storage-natural-month" value={storageMonth} onChange={(event) => setStorageMonth(Number(event.target.value))}>{Array.from({ length: 12 }, (_, index) => index + 1).map((month) => <option key={month} value={month}>{month} 月</option>)}</select></div>
+      <div className="profit-full-row"><NumberField label="月仓储预估费" value={storageFeeRon} suffix="RON" onCommit={(value) => { if (value !== null) setStorageFeeRon(value); }} onValidity={validity('storage')}/><p className="helper">新品30天免仓储费，超期可手动填入</p></div>
+    </div></div>
+    <div className="profit-group"><h3>模块 ④ 平台相关费用</h3><div className="form-grid">
       <NumberField key={commissionOverride === null ? 'auto' : 'manual'} label="平台佣金率" value={round2(commissionRate * 100)} suffix="%" max={100} onCommit={(value) => { if (value !== null) setCommissionOverride(value / 100); }} onValidity={validity('commission')}/>
       <NumberField label="广告费率" value={round2(adRate * 100)} suffix="%" max={100} onCommit={(value) => { if (value !== null) setAdRate(value / 100); }} onValidity={validity('ad')}/>
       <div className="field"><label htmlFor="genius-enabled">Genius 佣金</label><select id="genius-enabled" value={geniusEnabled ? 'on' : 'off'} onChange={(event) => { setGeniusEnabled(event.target.value === 'on'); setGeniusManual(false); }}><option value="on">开启</option><option value="off">关闭</option></select></div>
       {geniusEnabled && <NumberField label="Genius 费用" value={geniusFeeRon} suffix="RON" onCommit={(value) => { if (value !== null) { setGeniusFeeRon(value); setGeniusManual(true); } }} onValidity={validity('genius')}/>}
       <NumberField label="结汇损耗" value={round2(settlementLossRate * 100)} suffix="%" max={100} onCommit={(value) => { if (value !== null) setSettlementLossRate(value / 100); }} onValidity={validity('settlement')}/>
       <NumberField label="退货损耗率" value={round2(returnLossRate * 100)} suffix="%" max={100} onCommit={(value) => { if (value !== null) setReturnLossRate(value / 100); }} onValidity={validity('returnLoss')}/>
-    </div><div className={smallOrder ? 'notice amber small-order' : 'notice small-order'}><label><input type="checkbox" checked={includeSmallOrderFee} onChange={(event) => setIncludeSmallOrderFee(event.target.checked)}/>计入小额订单附加费（低于门槛加收 2%）</label><NumberField label="小额订单门槛" value={smallOrderThresholdRon} suffix="RON" positive onCommit={(value) => { if (value !== null) setSmallOrderThresholdRon(value); }} onValidity={validity('threshold')}/></div>
+    </div>
       <p className="commission-hint">佣金与广告按不含税售价计提。{commissionOverride === null ? matchedCommission.category ? `已按类目自动匹配 · ${matchedCommission.category}` : '未匹配类目，采用 16% 参考值' : <button className="text-button" onClick={() => setCommissionOverride(null)}>恢复类目匹配</button>}</p>
     </div>
     {result && <details className="formula"><summary>查看费用明细</summary><dl className="profit-breakdown">
@@ -99,7 +101,7 @@ export function ProfitCalculator({ product, suggestedSalePrice = null }: { produ
       <div><dt>平台佣金</dt><dd>{round2(result.commissionRon).toFixed(2)} RON</dd></div>
       <div><dt>广告费</dt><dd>{round2(result.adFeeRon).toFixed(2)} RON</dd></div>
       <div><dt>Genius 费用</dt><dd>{round2(result.geniusFeeRon).toFixed(2)} RON</dd></div>
-      <div><dt>FBE / 当地运费</dt><dd>{round2(result.localFeeRon).toFixed(2)} RON</dd></div>
+      <div><dt>FBE 配送费</dt><dd>{round2(result.localFeeRon).toFixed(2)} RON</dd></div>
       <div><dt>仓储费用</dt><dd>{round2(result.storageFeeRon).toFixed(2)} RON</dd></div>
       <div><dt>结汇损耗</dt><dd>{round2(result.settlementLossRmb).toFixed(2)} RMB</dd></div>
       <div><dt>退货损耗</dt><dd>{round2(result.returnLossRmb).toFixed(2)} RMB</dd></div>

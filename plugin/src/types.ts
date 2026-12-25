@@ -58,8 +58,6 @@ export interface ProfitSettings {
   fulfillmentMode: 'fbm' | 'fbe';
   localFeeRon: number;
   settlementLossRate: number;
-  smallOrderThresholdRon: number;
-  includeSmallOrderFee: boolean;
   adRate?: number;
   geniusEnabled?: boolean;
   geniusFeeRon?: number;
@@ -82,7 +80,6 @@ export interface ProfitResult {
   shippingRmb: number;
   vatRon: number;
   commissionRon: number;
-  smallOrderFeeRate: number;
   localFeeRon: number;
   adFeeRon: number;
   geniusFeeRon: number;
