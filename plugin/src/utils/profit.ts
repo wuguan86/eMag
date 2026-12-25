@@ -4,7 +4,7 @@ export const round2 = (value: number) => Math.round((Number(value) + Number.EPSI
 
 export const defaultProfitSettings: ProfitSettings = {
   exchangeRate: 1.58, vatRate: 0.21, commissionRate: 0.16,
-  shippingMode: 'fixed', shippingRmb: 12, weightKg: null, ratePerKg: null,
+  shippingMode: 'fixed', shippingRmb: 12, weightKg: null, productCount: 1, ratePerKg: null,
   market: 'RO', fulfillmentMode: 'fbe', localFeeRon: 0,
   settlementLossRate: 0.015, smallOrderThresholdRon: 250, includeSmallOrderFee: false,
   adRate: 0, geniusEnabled: true, geniusFeeRon: 3, storageFeeRon: 0,
@@ -53,7 +53,8 @@ export function calculateProfit(input: ProfitInput): ProfitResult | null {
       !isNonNegative(input.smallOrderThresholdRon) || input.smallOrderThresholdRon === 0 || typeof input.includeSmallOrderFee !== 'boolean') return null;
   let shippingRmb: number;
   if (input.shippingMode === 'fixed' && isNonNegative(input.shippingRmb)) shippingRmb = input.shippingRmb;
-  else if (input.shippingMode === 'weight' && isNonNegative(input.weightKg) && isNonNegative(input.ratePerKg)) shippingRmb = input.weightKg * input.ratePerKg;
+  else if (input.shippingMode === 'weight' && isNonNegative(input.weightKg) && Number.isInteger(input.productCount) && input.productCount > 0 &&
+      isNonNegative(input.ratePerKg)) shippingRmb = input.weightKg * input.ratePerKg / input.productCount;
   else if (input.shippingMode === 'volume') shippingRmb = input.shippingRmb;
   else return null;
 

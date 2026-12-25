@@ -220,13 +220,26 @@ describe('利润面板提交与校验', () => {
     commitNumber('长', '10');
     commitNumber('宽', '47');
     commitNumber('高', '44');
-    commitNumber('单件重量', '20');
+    commitNumber('计费重量（总重）', '20');
     expect(screen.getByText(/可进 Easybox（小格）/)).toBeTruthy();
     expect(container.querySelector('.profit-result .result-value')!.textContent).not.toBe(profit);
     fireEvent.change(screen.getByLabelText('头程计费'), { target: { value: 'weight' } });
-    expect((screen.getByLabelText('单件重量') as HTMLInputElement).value).toBe('20');
-    commitNumber('单件重量', '20.01');
+    expect((screen.getByLabelText('计费重量（总重）') as HTMLInputElement).value).toBe('20');
+    commitNumber('计费重量（总重）', '20.01');
     expect(screen.getByText(/超出 Easybox 最大规格或限重/)).toBeTruthy();
+  });
+
+  it('按商品个数分摊头程，并用单件重量查 FBE 费率', () => {
+    render(<ProfitCalculator product={{ ...product, productId: 'UNITFREIGHT' }}/>);
+    fireEvent.change(screen.getByLabelText('头程计费'), { target: { value: 'weight' } });
+    commitNumber('计费重量（总重）', '12');
+    commitNumber('商品个数', '12');
+    commitNumber('每公斤运费', '40');
+    expect(screen.getByText('单件头程').parentElement?.querySelector('output')?.textContent).toBe('40.00 RMB');
+    commitNumber('长', '10');
+    commitNumber('宽', '10');
+    commitNumber('高', '10');
+    expect((screen.getByLabelText('FBE 配送费') as HTMLInputElement).value).toBe('5.4');
   });
 
   it('保留两种履约模式费用并在 FBM 下更新退货损耗', () => {

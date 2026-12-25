@@ -12,9 +12,9 @@ export function TextField({ label, value, onChange, multiline, optional, require
   </div>;
 }
 
-export function NumberField({ label, value, onCommit, onValidity, suffix, max = Number.MAX_SAFE_INTEGER, allowEmpty = false, positive = false }: {
+export function NumberField({ label, value, onCommit, onValidity, suffix, max = Number.MAX_SAFE_INTEGER, allowEmpty = false, positive = false, integer = false }: {
   label: string; value: number | null; onCommit: (value: number | null) => void;
-  onValidity?: (valid: boolean) => void; suffix?: string; max?: number; allowEmpty?: boolean; positive?: boolean;
+  onValidity?: (valid: boolean) => void; suffix?: string; max?: number; allowEmpty?: boolean; positive?: boolean; integer?: boolean;
 }) {
   const id = useId();
   const [draft, setDraft] = useState('');
@@ -23,7 +23,7 @@ export function NumberField({ label, value, onCommit, onValidity, suffix, max = 
   const validate = (text: string) => {
     if (!text.trim()) return allowEmpty;
     const number = Number(text);
-    return Number.isFinite(number) && (positive ? number > 0 : number >= 0) && number <= max;
+    return Number.isFinite(number) && (positive ? number > 0 : number >= 0) && (!integer || Number.isInteger(number)) && number <= max;
   };
   return <div className="field"><label htmlFor={id}>{label}</label><div className={cn('input-wrap', error && 'invalid')}>
     <input id={id} type="text" inputMode="decimal" autoComplete="off" aria-invalid={error} aria-describedby={error ? `${id}-error` : undefined}
@@ -37,7 +37,7 @@ export function NumberField({ label, value, onCommit, onValidity, suffix, max = 
       }}
       onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }}/>
     {suffix && <span>{suffix}</span>}</div>
-    {error && <p className="field-error" id={`${id}-error`}>请输入{positive ? '大于零' : '非负'}且不超过 {max === Number.MAX_SAFE_INTEGER ? '安全范围' : max} 的数字</p>}
+    {error && <p className="field-error" id={`${id}-error`}>请输入{positive ? '大于零' : '非负'}且{integer ? '为整数' : '为数字'}{max === Number.MAX_SAFE_INTEGER ? '' : `且不超过 ${max}`}</p>}
   </div>;
 }
 

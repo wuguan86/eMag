@@ -40,6 +40,7 @@ export function ProfitCalculator({ product, suggestedSalePrice = null }: { produ
   const [shippingMode, setShippingMode] = useLocalValue('profit.shippingMode', 'fixed' as ProfitSettings['shippingMode'], validMode);
   const [shippingRmb, setShippingRmb] = useLocalValue('profit.shippingRmb', 12, isNonnegative);
   const [weightKg, setWeightKg] = useLocalValue<number | null>('profit.weightKg', null, isNullableNonnegative);
+  const [productCount, setProductCount] = useLocalValue('profit.productCount', 1, (value): value is number => Number.isInteger(value) && (value as number) > 0);
   const [ratePerKg, setRatePerKg] = useLocalValue<number | null>('profit.ratePerKg', null, isNullableNonnegative);
   const [procurementRmb, setProcurementRmb] = useLocalValue<number | null>(product ? `cost.${product.productId}` : 'profit.manualProcurementRmb', null, isNullableNonnegative);
   const [manualSalePriceRon, setManualSalePriceRon] = useLocalValue<number | null>('profit.manualSalePriceRon', null, isNullableNonnegative);
@@ -55,8 +56,9 @@ export function ProfitCalculator({ product, suggestedSalePrice = null }: { produ
   useEffect(() => { if (geniusEnabled && !geniusManual) setGeniusFeeRon(geniusFeeForPrice(priceRon)); }, [geniusEnabled, geniusManual, priceRon, setGeniusFeeRon]);
   const invalidCost = Object.entries(invalid).some(([key, value]) => value && (key !== 'weight' || shippingMode === 'weight'));
   const result = invalidCost ? null : calculateProfit({ priceRon, procurementRmb, exchangeRate, vatRate, commissionRate, shippingMode,
-    shippingRmb, weightKg, ratePerKg, market, fulfillmentMode, localFeeRon: currentFee, returnLossRate, settlementLossRate,
+    shippingRmb, weightKg, productCount, ratePerKg, market, fulfillmentMode, localFeeRon: currentFee, returnLossRate, settlementLossRate,
     smallOrderThresholdRon, includeSmallOrderFee, adRate, geniusEnabled, geniusFeeRon, storageFeeRon });
+  const singleItemWeightKg = weightKg === null ? null : weightKg / productCount;
   const smallOrder = priceRon !== null && priceRon > 0 && priceRon < smallOrderThresholdRon;
   const validity = (key: string) => (valid: boolean) => setInvalid((current) => ({ ...current, [key]: !valid }));
   const applySalePrice = (value: number | null) => {
@@ -77,15 +79,16 @@ export function ProfitCalculator({ product, suggestedSalePrice = null }: { produ
       {product?.voucher && <div className="voucher-promotion"><div className="voucher-summary"><span className="badge voucher-discount">{formatVoucherSummary(product.voucher)}</span><span className="voucher-source" role="img" aria-label="促销券原文" title={product.voucher.label}>?</span></div><div className="voucher-actions">{voucherPriceRon !== null ? <><strong>{product.voucher.discountedPriceRon === voucherPriceRon ? '页面券后价' : '预估券后价'} {round2(voucherPriceRon).toFixed(2)} RON</strong><button className="voucher-apply" type="button" onClick={() => applySalePrice(voucherPriceRon)}>按券后价试算</button></> : <span className="muted">请在商品页核对优惠条件。</span>}</div></div>}
     </div></div>
     <div className="profit-group"><h3>模块 ① 头程费用</h3><div className="form-grid"><div className="field"><label htmlFor="shipping-mode">头程计费</label><select id="shipping-mode" value={shippingMode} onChange={(event) => setShippingMode(event.target.value as ProfitSettings['shippingMode'])}><option value="weight">按重量</option><option value="volume">按体积</option><option value="fixed">一口价</option></select></div>
-      <NumberField label="单件重量" value={weightKg} suffix="kg" positive allowEmpty onCommit={setWeightKg} onValidity={validity('weight')}/>
+      <NumberField label="计费重量（总重）" value={weightKg} suffix="kg" positive allowEmpty onCommit={setWeightKg} onValidity={validity('weight')}/>
+      <NumberField label="商品个数" value={productCount} positive integer onCommit={(value) => { if (value !== null) setProductCount(value); }} onValidity={validity('quantity')}/>
       {shippingMode === 'weight' ? <NumberField label="每公斤运费" value={ratePerKg} suffix="RMB/kg" allowEmpty onCommit={setRatePerKg} onValidity={validity('rate')}/>
         : <NumberField label={shippingMode === 'volume' ? '体积运费' : '单件运费'} value={shippingRmb} suffix="RMB" onCommit={(value) => { if (value !== null) setShippingRmb(value); }} onValidity={validity('shipping')}/>}
-      <div className="field"><label>头程总运费</label><output className="profit-output">{shippingMode === 'weight' && weightKg !== null && ratePerKg !== null ? `${round2(weightKg * ratePerKg).toFixed(2)} RMB` : shippingMode !== 'weight' ? `${round2(shippingRmb).toFixed(2)} RMB` : '—'}</output></div>
+      <div className="field"><label>单件头程</label><output className="profit-output">{shippingMode === 'weight' && weightKg !== null && ratePerKg !== null ? `${round2(weightKg * ratePerKg / productCount).toFixed(2)} RMB` : shippingMode !== 'weight' ? `${round2(shippingRmb).toFixed(2)} RMB` : '—'}</output></div>
     </div></div>
     <div className="profit-group"><h3>模块 ② 尾程费用</h3><div className="form-grid"><div className="field"><label htmlFor="fulfillment-mode">履约模式</label><select id="fulfillment-mode" value={fulfillmentMode} onChange={(event) => setFulfillmentMode(event.target.value as ProfitSettings['fulfillmentMode'])}><option value="fbe">官方仓 FBE</option><option value="fbm">自发货 (FBM)</option></select></div>
       <NumberField key={fulfillmentMode} label={fulfillmentMode === 'fbe' ? 'FBE 配送费' : '当地运费'} value={currentFee} suffix="RON" onCommit={(value) => { if (value !== null) setCurrentFee(value); }} onValidity={validity('localFee')}/>
       <NumberField label="月仓储预估费" value={storageFeeRon} suffix="RON" onCommit={(value) => { if (value !== null) setStorageFeeRon(value); }} onValidity={validity('storage')}/>
-    </div><EasyboxFields key={product?.productId ?? 'manual'} productId={product?.productId ?? 'manual'} weightKg={invalid.weight ? null : weightKg} onFbeEstimate={onFbeEstimate}/></div>
+    </div><EasyboxFields key={product?.productId ?? 'manual'} productId={product?.productId ?? 'manual'} weightKg={invalid.weight || invalid.quantity ? null : singleItemWeightKg} onFbeEstimate={onFbeEstimate}/></div>
     <div className="profit-group"><h3>模块 ③ 平台相关费用</h3><div className="form-grid">
       <NumberField key={commissionOverride === null ? 'auto' : 'manual'} label="平台佣金率" value={round2(commissionRate * 100)} suffix="%" max={100} onCommit={(value) => { if (value !== null) setCommissionOverride(value / 100); }} onValidity={validity('commission')}/>
       <NumberField label="广告费率" value={round2(adRate * 100)} suffix="%" max={100} onCommit={(value) => { if (value !== null) setAdRate(value / 100); }} onValidity={validity('ad')}/>

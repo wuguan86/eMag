@@ -52,6 +52,7 @@ export interface ProfitSettings {
   shippingMode: 'fixed' | 'weight' | 'volume';
   shippingRmb: number;
   weightKg: number | null;
+  productCount: number;
   ratePerKg: number | null;
   market: 'RO' | 'HU' | 'BG';
   fulfillmentMode: 'fbm' | 'fbe';

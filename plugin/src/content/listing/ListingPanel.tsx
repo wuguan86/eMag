@@ -12,6 +12,7 @@ const initialFilters: ListingFilters = { excludePromoted: false, lowReviewsOnly:
 export function ListingPanel({ products, refresh }: { products: readonly ListingProduct[]; refresh: () => number }) {
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [drawerHeight, setDrawerHeight] = useState<number | null>(null);
   const [analysisExpanded, setAnalysisExpanded] = useState(true);
   const [filters, setFilters] = useState(initialFilters);
   const [sort, setSort] = useState<ListingSort | null>(null);
@@ -19,6 +20,7 @@ export function ListingPanel({ products, refresh }: { products: readonly Listing
   const [imageSearchStatus, setImageSearchStatus] = useState<{ text: string; error?: boolean; pending?: boolean }>({ text: '' });
   const launcher = useRef<HTMLButtonElement>(null);
   const drawer = useRef<HTMLElement>(null);
+  const resizeStart = useRef<{ pointerY: number; height: number } | null>(null);
   const restoreLauncherFocus = useRef(false);
   const visible = open ? filterAndSortListing(products, filters, sort) : [];
   const showSeller = products.some((product) => product.seller !== null || product.isEmagSeller === true);
@@ -49,10 +51,31 @@ export function ListingPanel({ products, refresh }: { products: readonly Listing
       (error: Error) => setImageSearchStatus({ text: error.message, error: true }),
     );
   };
+  const startResize = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (expanded) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    resizeStart.current = { pointerY: event.clientY, height: drawer.current?.getBoundingClientRect().height ?? window.innerHeight * 0.55 };
+  };
+  const resize = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!resizeStart.current) return;
+    const { pointerY, height } = resizeStart.current;
+    setDrawerHeight(Math.min(window.innerHeight, Math.max(220, height + pointerY - event.clientY)));
+  };
+  const finishResize = () => { resizeStart.current = null; };
 
   return <div className="workspace" lang="zh-CN" dir="ltr">
-    {open && <section id="emag-listing-panel" ref={drawer} tabIndex={-1} className={expanded ? 'drawer expanded' : 'drawer'} aria-labelledby="listing-title"
+    {open && <section id="emag-listing-panel" ref={drawer} tabIndex={-1} className={expanded ? 'drawer expanded' : 'drawer'}
+      style={!expanded && drawerHeight !== null ? { height: drawerHeight } : undefined} aria-labelledby="listing-title"
       onKeyDown={(event) => { if (event.key === 'Escape') hide(); }}>
+      <div className="resize-handle" role="separator" aria-label="调整面板高度" aria-orientation="horizontal"
+        aria-valuenow={drawerHeight ?? undefined} aria-valuemin={220} aria-valuemax={typeof window === 'undefined' ? undefined : window.innerHeight}
+        tabIndex={0} onPointerDown={startResize} onPointerMove={resize} onPointerUp={finishResize} onPointerCancel={finishResize}
+        onKeyDown={(event) => {
+          if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+          event.preventDefault();
+          const height = drawer.current?.getBoundingClientRect().height ?? window.innerHeight * 0.55;
+          setDrawerHeight(Math.min(window.innerHeight, Math.max(220, height + (event.key === 'ArrowUp' ? 32 : -32))));
+        }}/>
       <header className="drawer-header">
         <h2 id="listing-title">批量选品数据透视</h2>
         <div className="window-controls">

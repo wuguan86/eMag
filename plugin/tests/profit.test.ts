@@ -19,10 +19,17 @@ describe('利润计算', () => {
     expect(result.netProfitRmb).toBeCloseTo((100 / 1.21 - 100 / 1.21 * 0.16) * 1.58 - 20);
   });
 
+  it('按商品个数分摊计费总重对应的头程费用', () => {
+    const result = calculateProfit({ ...validInput, shippingMode: 'weight', weightKg: 12, productCount: 12, ratePerKg: 40 })!;
+    expect(result.shippingRmb).toBe(40);
+  });
+
   it.each([
     { procurementRmb: null }, { priceRon: null }, { priceRon: 0 }, { procurementRmb: -1 },
     { priceRon: -1 }, { exchangeRate: 0 }, { vatRate: -0.1 }, { vatRate: 1.1 },
     { commissionRate: 1.1 }, { adRate: 1.1 }, { shippingRmb: -1 }, { procurementRmb: Number.NaN },
+    { shippingMode: 'weight' as const, weightKg: 12, productCount: 0, ratePerKg: 40 },
+    { shippingMode: 'weight' as const, weightKg: 12, productCount: 1.5, ratePerKg: 40 },
     { exchangeRate: Infinity }, { shippingMode: 'weight' as const, weightKg: null, ratePerKg: 1 },
     { shippingMode: 'weight' as const, weightKg: 1, ratePerKg: Infinity },
   ])('拒绝缺失或不合法输入 %j', (invalid) => {
