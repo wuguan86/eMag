@@ -40,7 +40,7 @@ describe('利润面板提交与校验', () => {
     expect(container.querySelector('.profit-result.pending')).not.toBeNull();
   });
 
-  it('切站点更新VAT，手调后普通重渲染不覆盖，切FBE载入参考当地费', () => {
+  it('切站点更新VAT，手调后普通重渲染不覆盖并保留FBE配送费', () => {
     const view = render(<ProfitCalculator product={{ ...product, productId: 'SITETEST' }}/>);
     fireEvent.change(screen.getByLabelText('VAT 参考站点'), { target: { value: 'HU' } });
     expect((screen.getByLabelText('VAT 税率') as HTMLInputElement).value).toBe('27');
@@ -48,7 +48,6 @@ describe('利润面板提交与校验', () => {
     fireEvent.focus(vat); fireEvent.change(vat, { target: { value: '5' } }); fireEvent.blur(vat);
     view.rerender(<ProfitCalculator product={{ ...product, productId: 'SITETEST', title: '更新标题' }}/>);
     expect((screen.getByLabelText('VAT 税率') as HTMLInputElement).value).toBe('5');
-    fireEvent.change(screen.getByLabelText('履约模式'), { target: { value: 'fbe' } });
     expect((screen.getByLabelText('FBE 配送费') as HTMLInputElement).value).toBe('15');
   });
 
@@ -242,19 +241,15 @@ describe('利润面板提交与校验', () => {
     expect((screen.getByLabelText('FBE 配送费') as HTMLInputElement).value).toBe('5.4');
   });
 
-  it('保留两种履约模式费用并在 FBM 下更新退货损耗', () => {
+  it('利润计算仅显示 FBE 尾程费用', () => {
     const { container } = render(<ProfitCalculator product={{ ...product, productId: 'FBMTEST' }}/>);
     fireEvent.change(screen.getByLabelText('头程计费'), { target: { value: 'fixed' } });
-    fireEvent.change(screen.getByLabelText('履约模式'), { target: { value: 'fbm' } });
     commitNumber('采购成本', '30');
     expect((screen.getByLabelText('退货损耗率') as HTMLInputElement).value).toBe('5');
-    const profit = () => container.querySelector('.profit-result .result-value')?.textContent;
-    const before = profit();
-    commitNumber('退货损耗率', '10');
-    expect(profit()).not.toBe(before);
-    fireEvent.change(screen.getByLabelText('履约模式'), { target: { value: 'fbe' } });
+    expect(screen.queryByLabelText('履约模式')).toBeNull();
+    expect(screen.queryByLabelText('自发货 (FBM)')).toBeNull();
     expect(screen.queryByLabelText('当地运费')).toBeNull();
-    fireEvent.change(screen.getByLabelText('履约模式'), { target: { value: 'fbm' } });
-    expect(screen.getByLabelText('当地运费')).toBeTruthy();
+    expect(screen.getByLabelText('FBE 配送费')).toBeTruthy();
+    expect(container.querySelector('.profit-result .result-value')).toBeTruthy();
   });
 });

@@ -16,7 +16,6 @@ const positive = (value: unknown): value is number => isNonnegative(value) && va
 const percentage = (value: unknown): value is number => isNonnegative(value) && value <= 100;
 const rate = (value: unknown): value is number => isNonnegative(value) && value <= 1;
 const nullableRate = (value: unknown): value is number | null => value === null || rate(value);
-const validFulfillment = (value: unknown): value is ProfitSettings['fulfillmentMode'] => value === 'fbm' || value === 'fbe';
 const geniusFeeForPrice = (price: number | null) => price === null ? 3 : price < 40 ? 3 : price < 50 ? 4 : price < 75 ? 5 : 8;
 
 export function ProfitCalculator({ product, suggestedSalePrice = null }: { product: ProductSnapshot | null; suggestedSalePrice?: number | null }) {
@@ -25,9 +24,7 @@ export function ProfitCalculator({ product, suggestedSalePrice = null }: { produ
   const [commissionOverride, setCommissionOverride] = useLocalValue<number | null>(product ? `commission.${product.productId}` : 'profit.manualCommissionRate', null, nullableRate);
   const matchedCommission = matchCommission(product?.breadcrumbs ?? null);
   const commissionRate = commissionOverride ?? matchedCommission.rate;
-  const [fulfillmentMode, setFulfillmentMode] = useLocalValue('profit.fulfillmentMode', defaultProfitSettings.fulfillmentMode, validFulfillment);
   const [fbeFee, setFbeFee] = useLocalValue('profit.fbeLocalFeeRon', 15, isNonnegative);
-  const [fbmFee, setFbmFee] = useLocalValue('profit.fbmLocalFeeRon', 0, isNonnegative);
   const [storageFeeRon, setStorageFeeRon] = useLocalValue('profit.storageFeeRon', 0, isNonnegative);
   const [geniusEnabled, setGeniusEnabled] = useLocalValue('profit.geniusEnabled', true, (value): value is boolean => typeof value === 'boolean');
   const [geniusManual, setGeniusManual] = useState(false);
@@ -50,13 +47,11 @@ export function ProfitCalculator({ product, suggestedSalePrice = null }: { produ
   const [invalid, setInvalid] = useState<Record<string, boolean>>({});
   const priceRon = product ? saleOverride ?? product.priceRon : manualSalePriceRon;
   const voucherPriceRon = resolveVoucherPriceRon(product?.priceRon ?? manualVoucherBase, product?.voucher ?? null);
-  const currentFee = fulfillmentMode === 'fbe' ? fbeFee : fbmFee;
-  const setCurrentFee = fulfillmentMode === 'fbe' ? setFbeFee : setFbmFee;
-  const onFbeEstimate = useCallback((fee: number | null) => { if (fulfillmentMode === 'fbe' && fee !== null) setFbeFee(fee); }, [fulfillmentMode, setFbeFee]);
+  const onFbeEstimate = useCallback((fee: number | null) => { if (fee !== null) setFbeFee(fee); }, [setFbeFee]);
   useEffect(() => { if (geniusEnabled && !geniusManual) setGeniusFeeRon(geniusFeeForPrice(priceRon)); }, [geniusEnabled, geniusManual, priceRon, setGeniusFeeRon]);
   const invalidCost = Object.entries(invalid).some(([key, value]) => value && (key !== 'weight' || shippingMode === 'weight'));
   const result = invalidCost ? null : calculateProfit({ priceRon, procurementRmb, exchangeRate, vatRate, commissionRate, shippingMode,
-    shippingRmb, weightKg, productCount, ratePerKg, market, fulfillmentMode, localFeeRon: currentFee, returnLossRate, settlementLossRate,
+    shippingRmb, weightKg, productCount, ratePerKg, market, fulfillmentMode: 'fbe', localFeeRon: fbeFee, returnLossRate, settlementLossRate,
     smallOrderThresholdRon, includeSmallOrderFee, adRate, geniusEnabled, geniusFeeRon, storageFeeRon });
   const singleItemWeightKg = weightKg === null ? null : weightKg / productCount;
   const smallOrder = priceRon !== null && priceRon > 0 && priceRon < smallOrderThresholdRon;
@@ -85,8 +80,8 @@ export function ProfitCalculator({ product, suggestedSalePrice = null }: { produ
         : <NumberField label={shippingMode === 'volume' ? '体积运费' : '单件运费'} value={shippingRmb} suffix="RMB" onCommit={(value) => { if (value !== null) setShippingRmb(value); }} onValidity={validity('shipping')}/>}
       <div className="field"><label>单件头程</label><output className="profit-output">{shippingMode === 'weight' && weightKg !== null && ratePerKg !== null ? `${round2(weightKg * ratePerKg / productCount).toFixed(2)} RMB` : shippingMode !== 'weight' ? `${round2(shippingRmb).toFixed(2)} RMB` : '—'}</output></div>
     </div></div>
-    <div className="profit-group"><h3>模块 ② 尾程费用</h3><div className="form-grid"><div className="field"><label htmlFor="fulfillment-mode">履约模式</label><select id="fulfillment-mode" value={fulfillmentMode} onChange={(event) => setFulfillmentMode(event.target.value as ProfitSettings['fulfillmentMode'])}><option value="fbe">官方仓 FBE</option><option value="fbm">自发货 (FBM)</option></select></div>
-      <NumberField key={fulfillmentMode} label={fulfillmentMode === 'fbe' ? 'FBE 配送费' : '当地运费'} value={currentFee} suffix="RON" onCommit={(value) => { if (value !== null) setCurrentFee(value); }} onValidity={validity('localFee')}/>
+    <div className="profit-group"><h3>模块 ② 尾程费用</h3><div className="form-grid">
+      <NumberField label="FBE 配送费" value={fbeFee} suffix="RON" onCommit={(value) => { if (value !== null) setFbeFee(value); }} onValidity={validity('localFee')}/>
       <NumberField label="月仓储预估费" value={storageFeeRon} suffix="RON" onCommit={(value) => { if (value !== null) setStorageFeeRon(value); }} onValidity={validity('storage')}/>
     </div><EasyboxFields key={product?.productId ?? 'manual'} productId={product?.productId ?? 'manual'} weightKg={invalid.weight || invalid.quantity ? null : singleItemWeightKg} onFbeEstimate={onFbeEstimate}/></div>
     <div className="profit-group"><h3>模块 ③ 平台相关费用</h3><div className="form-grid">
