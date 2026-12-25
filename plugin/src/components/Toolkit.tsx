@@ -38,7 +38,7 @@ export function Toolkit({ product, onClose, popup = false }: { product: ProductS
     </nav>
     <div className="workspace" key={tab}><ErrorBoundary key={tab}>
       {tab === 'follow' && (product
-        ? <ProductFollowSelling product={product} onApplyPrice={(price) => setSuggestedSale({ productId: product.productId, price })}/>
+        ? <ProductFollowSelling product={product} onApplyPrice={(price) => { setSuggestedSale({ productId: product.productId, price }); setTab('profit'); }}/>
         : <p className="notice amber">请在 eMAG 商品详情页打开工具箱，查看商品跟卖信息。</p>)}
       {tab === 'label' && <GPSRLabelTab key="label" product={product} is1688Page={is1688Page}/>}
       {tab === 'profit' && <ProfitCalculator key={product?.productId ?? 'manual'} product={product}

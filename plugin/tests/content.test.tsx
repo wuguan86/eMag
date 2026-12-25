@@ -97,7 +97,7 @@ describe('商品页内容脚本生命周期', () => {
     expect(shadow.querySelector('.new-offer-row')?.textContent).toContain('1748.99 RON');
     expect(shadow.querySelector('.new-offer-row')?.textContent).toMatch(/easybox/i);
     expect(shadow.querySelector('.new-offer-row li:nth-child(2) strong')?.textContent).toBe('RIVI GROUP（第三方）');
-    expect(shadow.querySelector('.new-offer-row')?.textContent).toContain('当前可见最低: 1692.96 RON · 点击填入');
+    expect(shadow.querySelector('.new-offer-row')?.textContent).toContain('当前可见最低: 1692.96 RON · 用此价试算');
   });
 
   it('页内切换商品会清除旧标题与旧利润面板', async () => {

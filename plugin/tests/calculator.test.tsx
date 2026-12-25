@@ -86,10 +86,10 @@ describe('利润面板提交与校验', () => {
     expect(onApplyPrice).toHaveBeenCalledWith(99.9);
   });
 
-  it('从商品跟卖入口选择最低报价后可在利润计算入口使用', () => {
+  it('从商品跟卖入口选择最低报价后自动切到利润计算并填入售价', () => {
     render(<Toolkit product={{ ...product, lowestOtherOfferRon: 99.9 }}/>);
     fireEvent.click(screen.getByRole('button', { name: /最低报价: 99.90 RON/ }));
-    fireEvent.click(screen.getByRole('button', { name: '利润计算' }));
+    expect(screen.getByRole('button', { name: '利润计算' }).getAttribute('aria-pressed')).toBe('true');
     expect((screen.getByLabelText('销售价') as HTMLInputElement).value).toBe('99.9');
   });
 

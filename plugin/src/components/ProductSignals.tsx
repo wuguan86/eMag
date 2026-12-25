@@ -32,7 +32,7 @@ export function ProductSignals({ product, onApplyPrice }: { product: ProductSnap
         : count == null ? '第三方跟卖数 暂无' : `第三方跟卖数 ${count} 家${mainSellerPresent ? `（含主卖家共 ${count + 1} 家）` : ''}`}</span>
       {displayLowestPrice !== null
         ? <button className="text-button" type="button" onClick={() => onApplyPrice(displayLowestPrice)}>
-          {product.offersCollapsed ? '当前可见最低' : '最低报价'}: {displayLowestPrice.toFixed(2)} RON · 点击填入
+          {product.offersCollapsed ? '当前可见最低' : '最低报价'}: {displayLowestPrice.toFixed(2)} RON · 用此价试算
         </button>
         : <span>最低价 {minimum ? formatPagePrice(minimum) : '暂无'}</span>}
       {!!sellers?.length && <details className="offer-details">
