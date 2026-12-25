@@ -5,7 +5,7 @@ import { isAwaitingProductContent } from '../utils/productStatus';
 import { normalizeReference } from '../utils/productMetadata';
 import { formatPagePrice } from '../utils/productSignals';
 import { start1688ImageSearch } from '../utils/start1688ImageSearch';
-import { ProductSignals } from './ProductSignals';
+import { ProductOfferCard, ProductSignals } from './ProductSignals';
 import { Section } from './Fields';
 import followSellingStyles from './profit.css?inline';
 
@@ -39,8 +39,9 @@ export function ProductFollowSelling({ product, onApplyPrice }: {
       </div>
       <dl className="facts"><div><dt>类目</dt><dd>{product.breadcrumbs?.join(' / ') ?? '未识别'}</dd></div><div><dt>品牌</dt><dd>{product.brandName ?? '品牌未识别'}</dd></div>
         <div><dt>销售方</dt><dd>{product.sellerName ?? '未识别'}</dd></div>
-        <ProductSignals product={product} onApplyPrice={onApplyPrice}/>
+        <ProductSignals product={product}/>
       </dl>
+      <ProductOfferCard product={product} onApplyPrice={onApplyPrice}/>
       <div className="risk-badges">
         {product.isEmagSeller === true && <span className="badge red">eMAG 自营（跟卖高风险）</span>}
         {product.brandName && <span className={`badge ${whiteLabel ? 'green' : 'orange'}`}>{whiteLabel ? '白牌/OEM，可评估跟卖' : `品牌商品（${product.brandName}），跟卖需品牌授权`}</span>}

@@ -60,7 +60,7 @@ try {
   await page.locator('.price').filter({ hasText: '159.99' }).waitFor();
   const facts = await page.locator('.facts').innerText();
   assert.match(facts, /eMAG/);
-  assert.match(facts, /0/);
+  assert.equal(await page.locator('.new-offer-card .new-offer-count').innerText(), '0 家跟卖');
   assert.match(facts, /Columbia/);
   assert.match(facts, /Sport & Travel/);
   assert.ok(!facts.includes('未识别'), facts);
@@ -86,6 +86,7 @@ try {
   assert.equal(await searchPage.locator('#upload-count').textContent(), '(1/6)');
   assert.equal(await searchPage.locator('#plus-error').textContent(), '');
   await searchPage.close();
+  await page.getByRole('button', { name: '利润计算', exact: true }).click();
   const salePrice = page.getByLabel('销售价', { exact: true });
   await salePrice.fill('170');
   await salePrice.press('Enter');
@@ -125,10 +126,11 @@ try {
   assert.ok(Math.abs(cardOffset) <= 1, `滚动编辑成本时，结果卡应紧贴侧栏顶部，实际偏移 ${cardOffset}px`);
   const initialWarnings = [...warnings];
   assert.deepEqual(initialWarnings, [], '完整商品数据不应继续告警');
+  await page.getByRole('button', { name: '商品跟卖', exact: true }).click();
   // 模拟站内换品：旧脚本仍在时计数须清空；新商品身份就绪后可接受相同零值。
   await page.evaluate(() => { history.pushState({}, '', '/next/pd/NEW999/'); window.dispatchEvent(new PopStateEvent('popstate')); });
   await page.getByText('未读取到商品标题', { exact: true }).waitFor();
-  await page.locator('.new-offer-count').filter({ hasText: '第三方跟卖数 暂无' }).waitFor();
+  await page.locator('.new-offer-count').filter({ hasText: '跟卖数暂无' }).waitFor();
   await page.evaluate(() => {
     document.querySelector('h1').textContent = '商品切换验证';
     for (const script of document.scripts) {
@@ -137,7 +139,7 @@ try {
       }
     }
   });
-  await page.waitForFunction(() => document.querySelector('#emag-seller-toolkit-root')?.shadowRoot?.querySelector('.new-offer-count')?.textContent === '第三方跟卖数 0 家');
+  await page.waitForFunction(() => document.querySelector('#emag-seller-toolkit-root')?.shadowRoot?.querySelector('.new-offer-count')?.textContent === '0 家跟卖');
   assert.deepEqual(failures, [], '保存页面回放出现未处理异常');
   await writeFile(path.join(output, 'saved-page-check.json'), JSON.stringify({ capturePath, productUrl, priceRon: 159.99,
     sellerName: 'eMAG', otherOfferCount: 0, originalImage, unhandledErrors: failures,
