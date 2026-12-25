@@ -79,9 +79,9 @@ describe('商品页内容脚本生命周期', () => {
     const { startProductObserver, hostId } = await import('../src/content/controller');
     await act(async () => { cleanup = startProductObserver(''); });
     const shadow = document.getElementById(hostId)!.shadowRoot!;
-    expect(shadow.querySelector('.new-offer-row small')?.textContent).toContain('检测到 1 家折叠第三方报价');
-    expect(shadow.querySelector('.new-offer-row')?.textContent).toContain('当前可见最低: 1692.96 RON');
-    expect(shadow.querySelector('.new-offer-row li strong')?.textContent).toBe('eMAG（主卖家）');
+    expect(shadow.querySelector('.offer-hint')?.textContent).toContain('需点开网页获取完整明细');
+    expect(shadow.querySelector('.offer-price-value')?.textContent).toContain('1692.96 RON');
+    expect(shadow.querySelector('.new-offer-card li strong')?.textContent).toBe('eMAG（主卖家）');
 
     await act(async () => {
       document.body.insertAdjacentHTML('beforeend', `
@@ -92,12 +92,12 @@ describe('商品页内容脚本生命周期', () => {
         </aside>`);
       await new Promise((resolve) => setTimeout(resolve, 400));
     });
-    expect(shadow.querySelector('.new-offer-count')?.textContent).toContain('第三方跟卖数 1 家（含主卖家共 2 家）');
-    expect(shadow.querySelector('.new-offer-row')?.textContent).toContain('RIVI GROUP');
-    expect(shadow.querySelector('.new-offer-row')?.textContent).toContain('1748.99 RON');
-    expect(shadow.querySelector('.new-offer-row')?.textContent).toMatch(/easybox/i);
-    expect(shadow.querySelector('.new-offer-row li:nth-child(2) strong')?.textContent).toBe('RIVI GROUP（第三方）');
-    expect(shadow.querySelector('.new-offer-row')?.textContent).toContain('当前可见最低: 1692.96 RON · 用此价试算');
+    expect(shadow.querySelector('.new-offer-count')?.textContent).toContain('1 家跟卖');
+    expect(shadow.querySelector('.new-offer-card')?.textContent).toContain('RIVI GROUP');
+    expect(shadow.querySelector('.new-offer-card')?.textContent).toContain('1748.99 RON');
+    expect(shadow.querySelector('.new-offer-card')?.textContent).toMatch(/easybox/i);
+    expect(shadow.querySelector('.new-offer-card li:nth-child(2) strong')?.textContent).toBe('RIVI GROUP（第三方）');
+    expect(shadow.querySelector('.offer-apply')?.textContent).toBe('用此价试算');
   });
 
   it('页内切换商品会清除旧标题与旧利润面板', async () => {
