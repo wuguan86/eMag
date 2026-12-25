@@ -29,7 +29,6 @@ export function ProfitCalculator({ product, suggestedSalePrice = null }: { produ
   const [storageFeeRon, setStorageFeeRon] = useLocalValue('profit.storageFeeRon', 0, isNonnegative);
   const [storageMonth, setStorageMonth] = useLocalValue('profit.storageNaturalMonth', new Date().getMonth() + 1, validNaturalMonth);
   const [geniusEnabled, setGeniusEnabled] = useLocalValue('profit.geniusEnabled', true, (value): value is boolean => typeof value === 'boolean');
-  const [geniusManual, setGeniusManual] = useState(false);
   const [geniusFeeRon, setGeniusFeeRon] = useLocalValue('profit.geniusFeeRon', 3, isNonnegative);
   const [adRate, setAdRate] = useLocalValue('profit.adRate', 0, rate);
   const [returnLossRate, setReturnLossRate] = useLocalValue('profit.returnLossRate', 0.05, rate);
@@ -48,7 +47,7 @@ export function ProfitCalculator({ product, suggestedSalePrice = null }: { produ
   const priceRon = product ? saleOverride ?? product.priceRon : manualSalePriceRon;
   const voucherPriceRon = resolveVoucherPriceRon(product?.priceRon ?? manualVoucherBase, product?.voucher ?? null);
   const onFbeEstimate = useCallback((fee: number | null) => { if (fee !== null) setFbeFee(fee); }, [setFbeFee]);
-  useEffect(() => { if (geniusEnabled && !geniusManual) setGeniusFeeRon(geniusFeeForPrice(priceRon)); }, [geniusEnabled, geniusManual, priceRon, setGeniusFeeRon]);
+  useEffect(() => { if (geniusEnabled) setGeniusFeeRon(geniusFeeForPrice(priceRon)); }, [geniusEnabled, priceRon, setGeniusFeeRon]);
   const invalidCost = Object.entries(invalid).some(([key, value]) => value && (key !== 'weight' || shippingMode === 'weight'));
   const result = invalidCost ? null : calculateProfit({ priceRon, procurementRmb, exchangeRate, vatRate, commissionRate, shippingMode,
     shippingRmb, weightKg, productCount, ratePerKg, market, fulfillmentMode: 'fbe', localFeeRon: fbeFee, returnLossRate, settlementLossRate,
@@ -89,8 +88,8 @@ export function ProfitCalculator({ product, suggestedSalePrice = null }: { produ
     <div className="profit-group"><h3>模块 ④ 平台相关费用</h3><div className="form-grid">
       <NumberField key={commissionOverride === null ? 'auto' : 'manual'} label="平台佣金率" value={round2(commissionRate * 100)} suffix="%" max={100} onCommit={(value) => { if (value !== null) setCommissionOverride(value / 100); }} onValidity={validity('commission')}/>
       <NumberField label="广告费率" value={round2(adRate * 100)} suffix="%" max={100} onCommit={(value) => { if (value !== null) setAdRate(value / 100); }} onValidity={validity('ad')}/>
-      <div className="field"><label htmlFor="genius-enabled">Genius 佣金</label><select id="genius-enabled" value={geniusEnabled ? 'on' : 'off'} onChange={(event) => { setGeniusEnabled(event.target.value === 'on'); setGeniusManual(false); }}><option value="on">开启</option><option value="off">关闭</option></select></div>
-      {geniusEnabled && <NumberField label="Genius 费用" value={geniusFeeRon} suffix="RON" onCommit={(value) => { if (value !== null) { setGeniusFeeRon(value); setGeniusManual(true); } }} onValidity={validity('genius')}/>}
+      <div className="field"><label htmlFor="genius-enabled">Genius 佣金</label><select id="genius-enabled" value={geniusEnabled ? 'on' : 'off'} onChange={(event) => setGeniusEnabled(event.target.value === 'on')}><option value="on">开启</option><option value="off">关闭</option></select></div>
+      {geniusEnabled && <NumberField label="Genius 费用" value={geniusFeeRon} suffix="RON" onCommit={(value) => { if (value !== null) setGeniusFeeRon(value); }} onValidity={validity('genius')}/>}
       <NumberField label="结汇损耗" value={round2(settlementLossRate * 100)} suffix="%" max={100} onCommit={(value) => { if (value !== null) setSettlementLossRate(value / 100); }} onValidity={validity('settlement')}/>
       <NumberField label="退货损耗率" value={round2(returnLossRate * 100)} suffix="%" max={100} onCommit={(value) => { if (value !== null) setReturnLossRate(value / 100); }} onValidity={validity('returnLoss')}/>
     </div>

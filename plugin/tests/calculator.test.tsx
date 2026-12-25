@@ -26,6 +26,20 @@ describe('利润面板提交与校验', () => {
     expect(container.querySelector('.profit-result.high, .profit-result.low, .profit-result.loss')).not.toBeNull();
   });
 
+  it('每次销售价变化都按四档重新计算 Genius 费用', () => {
+    render(<ProfitCalculator product={{ ...product, productId: 'GENIUSPRICE' }}/>);
+    expect((screen.getByLabelText('Genius 费用') as HTMLInputElement).value).toBe('8');
+    commitNumber('Genius 费用', '2');
+    expect((screen.getByLabelText('Genius 费用') as HTMLInputElement).value).toBe('2');
+
+    commitNumber('销售价', '45');
+    expect((screen.getByLabelText('Genius 费用') as HTMLInputElement).value).toBe('4');
+    commitNumber('销售价', '60');
+    expect((screen.getByLabelText('Genius 费用') as HTMLInputElement).value).toBe('5');
+    commitNumber('销售价', '30');
+    expect((screen.getByLabelText('Genius 费用') as HTMLInputElement).value).toBe('3');
+  });
+
   it('采购成本只在失焦时提交，无效成本不能通过切换运费绕过', () => {
     const { container } = render(<ProfitCalculator product={product}/>);
     const procurement = screen.getByLabelText('采购成本');
