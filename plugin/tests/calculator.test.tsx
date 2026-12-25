@@ -106,12 +106,23 @@ describe('利润面板提交与校验', () => {
     expect(screen.getByText('近 30 天可见新增 3 条')).toBeTruthy();
     expect(screen.getByText('当前页面未加载完整评论列表')).toBeTruthy();
     expect(screen.getByText('有报价 · 起售价 97.00 RON')).toBeTruthy();
+    expect(screen.getByText('开箱/翻新 (Resigilate)')).toBeTruthy();
     expect(screen.getByText('最低价 1499.99 RON')).toBeTruthy();
     fireEvent.click(screen.getByText('查看卖家报价'));
     expect(screen.getByText('Magazin Nou')).toBeTruthy();
     expect(screen.getByText('FBE')).toBeTruthy();
     rerender(<ProductFollowSelling onApplyPrice={() => undefined} product={{ ...product, productId: 'NOGENIUS', isGenius: false }}/>);
     expect(screen.getByText('非 Genius')).toBeTruthy();
+  });
+
+  it.each([
+    ['缺少报价信息', undefined],
+    ['明确无报价', { available: false, startingPrice: null }],
+    ['报价缺少价格', { available: true, startingPrice: null }],
+  ])('Resigilate %s 时隐藏整行', (_description, refurbishedOffer) => {
+    render(<ProductFollowSelling product={{ ...product, refurbishedOffer }} onApplyPrice={() => undefined}/>);
+    expect(screen.queryByText('开箱/翻新 (Resigilate)')).toBeNull();
+    expect(screen.queryByText(/暂无翻新报价/)).toBeNull();
   });
 
   it('区分第三方跟卖数与仅主卖家，并显示评价与折叠报价提示', () => {

@@ -7,6 +7,7 @@ export function ProductSignals({ product, onApplyPrice }: { product: ProductSnap
   const count = product.otherOfferCount;
   const minimum = product.lowestNewOffer ?? (product.lowestOtherOfferRon == null ? null : { amount: product.lowestOtherOfferRon, currency: 'RON' });
   const refurbished = product.refurbishedOffer;
+  const refurbishedPrice = refurbished?.available ? refurbished.startingPrice : null;
   const rating = product.productRating;
   const mainSellerPresent = !!product.sellerName;
   const parsedThirdPartyCount = sellers?.filter((seller) => seller.sellerType === 'third-party').length ?? 0;
@@ -48,8 +49,7 @@ export function ProductSignals({ product, onApplyPrice }: { product: ProductSnap
         : product.offersCollapsed && count === null && !product.offerDrawerLoaded
           ? <small className="muted">页面存在更多报价折叠，当前列表未完整加载</small> : null}
     </dd></div>
-    <div><dt>官方翻新 (Resigilate)</dt><dd>{refurbished?.available
-      ? `有报价 · 起售价 ${refurbished.startingPrice ? formatPagePrice(refurbished.startingPrice) : '暂无'}`
-      : '暂无翻新报价'}</dd></div>
+    {refurbishedPrice && Number.isFinite(refurbishedPrice.amount) && refurbishedPrice.amount > 0 &&
+      <div><dt>开箱/翻新 (Resigilate)</dt><dd>有报价 · 起售价 {formatPagePrice(refurbishedPrice)}</dd></div>}
   </>;
 }
