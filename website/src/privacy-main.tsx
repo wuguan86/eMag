@@ -1,12 +1,12 @@
 import { createRoot } from 'react-dom/client';
-import { ArrowLeft, ArrowUpRight, Box, Mail, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, Mail, ShieldCheck } from 'lucide-react';
 import { siteConfig } from './siteConfig';
 import './styles.css';
 
 function PrivacyPage() {
   return <div className="site-shell privacy-page">
     <header className="site-header">
-      <a className="brand" href="/" aria-label="返回官网首页"><span className="brand-icon"><Box size={20}/></span><span className="brand-name">eMAG <small>卖家工具箱</small></span></a>
+      <a className="brand" href="/" aria-label="返回官网首页"><img width="38" height="38" src="/assets/mark.svg" alt=""/>eMAG 卖家工具箱</a>
       <a className="privacy-back" href="/"><ArrowLeft size={15}/> 返回首页</a>
     </header>
     <main className="privacy-document section-wrap">
@@ -56,7 +56,7 @@ function PrivacyPage() {
       <section><h2>7. 联系方式</h2><p>如对本政策或数据处理有疑问，请联系服务提供方。</p><a className="privacy-contact" href={`mailto:${siteConfig.supportEmail}`}><Mail size={16}/>{siteConfig.supportEmail}<ArrowUpRight size={14}/></a></section>
       <p className="privacy-note">本政策描述产品当前的数据处理设计。第三方平台的保存期限、跨境传输和其他规则以其实际服务及条款为准。</p>
     </main>
-    <footer className="site-footer"><div className="section-wrap footer-inner"><a href="/" className="brand footer-brand"><span className="brand-icon"><Box size={18}/></span><span className="brand-name">eMAG <small>卖家工具箱</small></span></a><small className="copyright">© {new Date().getFullYear()} 四川润林寰宇贸易有限责任公司 · <a href={`mailto:${siteConfig.supportEmail}`}>{siteConfig.supportEmail}</a></small></div></footer>
+    <footer className="site-footer"><div className="section-wrap footer-inner"><a href="/" className="brand footer-brand"><img width="38" height="38" src="/assets/mark.svg" alt=""/>eMAG 卖家工具箱</a><small className="copyright">© {new Date().getFullYear()} 四川润林寰宇贸易有限责任公司 · <a href={`mailto:${siteConfig.supportEmail}`}>{siteConfig.supportEmail}</a></small></div></footer>
   </div>;
 }
 

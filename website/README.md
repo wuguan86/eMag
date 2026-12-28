@@ -2,6 +2,8 @@
 
 独立的静态站点，使用 Vite、React、TypeScript 和 Lucide。首页和隐私政策分别构建为 `dist/index.html` 与 `dist/privacy.html`。其中 `privacy.html` 是官网和 Chrome 商店共用的唯一完整公开政策，插件入口也直接打开此地址。网站不连接扩展后台或 GPSR API。
 
+官网的在线利润计算器在构建时直接引用同一仓库的 `plugin/src/utils/profit.ts` 和 `plugin/src/config/commissionRules.ts`。本地开发和构建请保留相邻的 `plugin/src` 目录。发布时仍只需上传官网的 `dist/`。试算在浏览器本地完成，参考站点只更新 VAT 税率，售价统一按 RON 输入。
+
 ## 本地开发
 
 ```powershell
