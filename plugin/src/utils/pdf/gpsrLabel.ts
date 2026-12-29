@@ -195,7 +195,7 @@ export async function createGpsrLabelLayout(data: GpsrLabelData): Promise<GpsrLa
   if (hasQrCode) {
     try {
       qrCode = createLabelQrCode(data.draft.manualUrl.trim(), qrCenter, bottomSectionTop + 0.5, QR_SIZE);
-      addCenteredText(doc, lines, 'manual/Ръководство/kézi', '说明书二维码', qrCenter, bottomColumns.bottom - 1, 4.5, assets);
+      addCenteredText(doc, lines, 'Manual/Ръководство/Útmutató', '说明书二维码', qrCenter, bottomColumns.bottom - 1, 4.5, assets);
     } catch { errors.push('说明书地址过长，无法生成二维码。'); }
   }
 

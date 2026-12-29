@@ -173,6 +173,16 @@ describe('列表卡片解析', () => {
     }]);
   });
 
+  it('从星级无障碍标签读取评分，同时从括号文本读取评论数', () => {
+    const [product] = parse(
+      '<div class="card-item" data-product-id="THINKVISION" data-name="ThinkVision E27Q-40">' +
+      '<div class="star-rating" role="img" aria-label="5 din 5 stele"></div>' +
+      '<span class="rating-text"><span>(3)</span></span></div>',
+    );
+
+    expect(product).toMatchObject({ rating: 5, reviewCount: 3 });
+  });
+
   it('识别保加利亚站 EUR、历史 BGN、原价标签和已确认的零评论', () => {
     const products = parse(
       '<div data-product-card data-product-id="123" data-product-name="Слушалки" data-price="1.199,50" data-review-count="0" data-emag-seller="false"></div>' +

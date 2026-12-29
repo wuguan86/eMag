@@ -58,10 +58,14 @@ function parseReviewCount(text: string | null) {
 }
 
 function readRating(card: Element) {
-  const scoreNode = nodes(card, '[data-rating-value], [data-rating], [itemprop="ratingValue"], .average-rating, .rating-text, .star-rating-text')[0];
-  const scoreText = value(scoreNode, 'data-rating-value', 'data-rating', 'content');
+  const scoreNodes = nodes(card, '[data-rating-value], [data-rating], [itemprop="ratingValue"], .average-rating, .rating-text, .star-rating-text, .star-rating[aria-label]');
   const rating = parseDecimal(clean(card.getAttribute('data-rating-value') ?? card.getAttribute('data-rating')), 5)
-    ?? parseDecimal(/^(\d+(?:[.,]\d+)?)(?=$|\s|\()/.exec(scoreText ?? '')?.[1] ?? null, 5);
+    ?? scoreNodes.map((node) => {
+      const scoreText = value(node, 'data-rating-value', 'data-rating', 'content', 'aria-label');
+      return parseDecimal(/^(\d+(?:[.,]\d+)?)(?=$|\s|\(|★|⭐)/u.exec(scoreText ?? '')?.[1] ?? null, 5);
+    }).find((score): score is number => score !== null) ?? null;
+  const scoreText = scoreNodes.map((node) => value(node, 'data-rating-value', 'data-rating', 'content', 'aria-label'))
+    .find((text) => text && /\(/u.test(text)) ?? '';
   const reviewNode = nodes(card, '[data-review-count], [itemprop="reviewCount"], [itemprop="ratingCount"], .review-count, .reviews-count, .rating-text span')[0];
   const reviewCount = parseReviewCount(clean(card.getAttribute('data-review-count')))
     ?? parseReviewCount(value(reviewNode, 'data-review-count', 'content'))
