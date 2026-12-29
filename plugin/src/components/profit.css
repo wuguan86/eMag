@@ -66,6 +66,9 @@
 .easybox-dimensions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .easybox-dimensions .field { margin-bottom: 6px; }
 .commission-hint { margin: 0 0 13px !important; color: #68758e; font-size: 10px; }
+.storage-hint { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 7px; }
+.storage-hint-separator { color: #a0aabd; }
+.genius-hint { margin-top: -2px !important; margin-bottom: 10px !important; }
 .profit-breakdown { margin-top: 12px !important; padding-top: 6px; border-top: 1px solid #eef1f6; }
 .profit-breakdown > div { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; }
 .profit-breakdown dd { color: #526079; text-align: right; }

@@ -1,7 +1,7 @@
 import type { materialOptions } from './utils/gpsrMaterials';
 
 export type ProductField = 'title' | 'imageUrl' | 'priceRon' | 'sellerName' | 'otherOfferCount';
-export type ProductMetadataField = 'brandName' | 'breadcrumbs' | 'lowestOtherOfferRon';
+export type ProductMetadataField = 'brandName' | 'breadcrumbs' | 'categoryLeafId' | 'lowestOtherOfferRon';
 export type ProductDataField = ProductField | ProductMetadataField | 'voucher' | 'pagePrice' | 'isGenius'
   | 'reviewActivity' | 'productRating' | 'newOfferSellers' | 'lowestNewOffer' | 'offersCollapsed' | 'offerDrawerLoaded' | 'refurbishedOffer';
 
@@ -29,6 +29,7 @@ export interface ProductSnapshot {
   otherOfferCount: number | null;
   brandName: string | null;
   breadcrumbs: string[] | null;
+  categoryLeafId?: number | null;
   lowestOtherOfferRon: number | null;
   pagePrice?: EmagPrice | null;
   isGenius?: boolean | null;

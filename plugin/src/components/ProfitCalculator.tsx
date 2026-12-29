@@ -10,6 +10,7 @@ import { matchCommission } from '../config/commissionRules';
 import { formatVoucherSummary, resolveVoucherPriceRon } from '../utils/voucher';
 import profitStyles from './profit.css?inline';
 import { ProductReferenceBar } from './ProductReferenceBar';
+import { estimateStorageFeeRon } from '../config/fbeRates';
 
 const validMode = (value: unknown): value is ProfitSettings['shippingMode'] => value === 'fixed' || value === 'weight' || value === 'volume';
 const positive = (value: unknown): value is number => isNonnegative(value) && value > 0;
@@ -23,11 +24,15 @@ export function ProfitCalculator({ product, suggestedSalePrice = null }: { produ
   const [exchangeRate, setExchangeRate] = useLocalValue('profit.exchangeRate', defaultProfitSettings.exchangeRate, positive);
   const { market, pageMarket, vatRate, setMarket, setVatRate } = useProfitVat(product?.url ?? '');
   const [commissionOverride, setCommissionOverride] = useLocalValue<number | null>(product ? `commission.${product.productId}` : 'profit.manualCommissionRate', null, nullableRate);
-  const matchedCommission = matchCommission(product?.breadcrumbs ?? null);
+  const matchedCommission = matchCommission(product?.breadcrumbs ?? null, product?.categoryLeafId ?? null);
   const commissionRate = commissionOverride ?? matchedCommission.rate;
   const [fbeFee, setFbeFee] = useLocalValue('profit.fbeLocalFeeRon', 15, isNonnegative);
-  const [storageFeeRon, setStorageFeeRon] = useLocalValue('profit.storageFeeRon', 0, isNonnegative);
+  const [storageFeeRon, setStorageFeeRon, storageFeeLoading] = useLocalValue('profit.storageFeeRon', 0, isNonnegative);
+  const [storageFeeManual, setStorageFeeManual, storageFeeManualLoading] = useLocalValue<boolean | null>(
+    'profit.storageFeeManual', null, (value): value is boolean | null => value === null || typeof value === 'boolean',
+  );
   const [storageMonth, setStorageMonth] = useLocalValue('profit.storageNaturalMonth', new Date().getMonth() + 1, validNaturalMonth);
+  const [storageAgeDays, setStorageAgeDays] = useLocalValue<number | null>('profit.storageAgeDays', 30, (value): value is number | null => value === null || (Number.isInteger(value) && Number(value) >= 0));
   const [geniusEnabled, setGeniusEnabled] = useLocalValue('profit.geniusEnabled', true, (value): value is boolean => typeof value === 'boolean');
   const [geniusFeeRon, setGeniusFeeRon] = useLocalValue('profit.geniusFeeRon', 3, isNonnegative);
   const [adRate, setAdRate] = useLocalValue('profit.adRate', 0, rate);
@@ -42,12 +47,23 @@ export function ProfitCalculator({ product, suggestedSalePrice = null }: { produ
   const [manualSalePriceRon, setManualSalePriceRon] = useLocalValue<number | null>('profit.manualSalePriceRon', null, isNullableNonnegative);
   const [saleOverride, setSaleOverride] = useState<number | null>(suggestedSalePrice);
   const [manualVoucherBase, setManualVoucherBase] = useState<number | null>(null);
+  const [packageVolumeM3, setPackageVolumeM3] = useState<number | null>(null);
   const [saleRevision, setSaleRevision] = useState(0);
   const [invalid, setInvalid] = useState<Record<string, boolean>>({});
   const priceRon = product ? saleOverride ?? product.priceRon : manualSalePriceRon;
   const voucherPriceRon = resolveVoucherPriceRon(product?.priceRon ?? manualVoucherBase, product?.voucher ?? null);
   const onFbeEstimate = useCallback((fee: number | null) => { if (fee !== null) setFbeFee(fee); }, [setFbeFee]);
+  const onVolumeEstimate = useCallback((volume: number | null) => setPackageVolumeM3(volume), []);
+  const storageEstimate = estimateStorageFeeRon(packageVolumeM3, storageAgeDays, storageMonth);
+  const storageEstimateHint = packageVolumeM3 === null ? '填写商品包装尺寸后自动估算体积与仓储费'
+    : `单件体积 ${(packageVolumeM3 * 1_000_000).toLocaleString('zh-CN', { maximumFractionDigits: 0 })} cm³ · 每批入仓前 30 天免仓储费，超 30 天开始计费`;
   useEffect(() => { if (geniusEnabled) setGeniusFeeRon(geniusFeeForPrice(priceRon)); }, [geniusEnabled, priceRon, setGeniusFeeRon]);
+  useEffect(() => {
+    if (!storageFeeLoading && !storageFeeManualLoading && storageFeeManual === null) setStorageFeeManual(storageFeeRon > 0);
+  }, [storageFeeLoading, storageFeeManualLoading, storageFeeManual, storageFeeRon, setStorageFeeManual]);
+  useEffect(() => {
+    if (storageFeeManual === false && storageEstimate !== null) setStorageFeeRon(storageEstimate);
+  }, [storageEstimate, storageFeeManual, setStorageFeeRon]);
   const invalidCost = Object.entries(invalid).some(([key, value]) => value && (key !== 'weight' || shippingMode === 'weight'));
   const result = invalidCost ? null : calculateProfit({ priceRon, procurementRmb, exchangeRate, vatRate, commissionRate, shippingMode,
     shippingRmb, weightKg, productCount, ratePerKg, market, fulfillmentMode: 'fbe', localFeeRon: fbeFee, returnLossRate, settlementLossRate,
@@ -80,20 +96,27 @@ export function ProfitCalculator({ product, suggestedSalePrice = null }: { produ
     </div></div>
     <div className="profit-group"><h3>模块 ② 尾程费用</h3><div className="form-grid">
       <NumberField label="FBE 配送费" value={fbeFee} suffix="RON" onCommit={(value) => { if (value !== null) setFbeFee(value); }} onValidity={validity('localFee')}/>
-    </div><EasyboxFields key={product?.productId ?? 'manual'} productId={product?.productId ?? 'manual'} weightKg={invalid.weight || invalid.quantity ? null : singleItemWeightKg} onFbeEstimate={onFbeEstimate}/></div>
+    </div><EasyboxFields key={product?.productId ?? 'manual'} productId={product?.productId ?? 'manual'} weightKg={invalid.weight || invalid.quantity ? null : singleItemWeightKg} onFbeEstimate={onFbeEstimate} onVolumeEstimate={onVolumeEstimate}/></div>
     <div className="profit-group"><h3>模块 ③ 仓库管理</h3><div className="form-grid">
       <div className="field"><label htmlFor="storage-natural-month">自然月</label><select id="storage-natural-month" value={storageMonth} onChange={(event) => setStorageMonth(Number(event.target.value))}>{Array.from({ length: 12 }, (_, index) => index + 1).map((month) => <option key={month} value={month}>{month} 月</option>)}</select></div>
-      <div className="profit-full-row"><NumberField label="月仓储预估费" value={storageFeeRon} suffix="RON" onCommit={(value) => { if (value !== null) setStorageFeeRon(value); }} onValidity={validity('storage')}/><p className="helper">新品30天免仓储费，超期可手动填入</p></div>
+      <NumberField label="预计库龄天数" value={storageAgeDays} suffix="天" allowEmpty integer onCommit={setStorageAgeDays} onValidity={validity('storageAge')}/>
+      <div className="profit-full-row"><NumberField label="预计仓储费" value={storageFeeRon} suffix="RON" onCommit={(value) => { if (value !== null) { setStorageFeeRon(value); setStorageFeeManual(true); } }} onValidity={validity('storage')}/>
+        <p className="helper storage-hint"><span>{storageEstimateHint}</span>
+          {storageFeeManual && <><span className="storage-hint-separator">·</span><button className="text-button" type="button" onClick={() => setStorageFeeManual(false)}>恢复自动估算</button></>}
+        </p>
+      </div>
     </div></div>
     <div className="profit-group"><h3>模块 ④ 平台相关费用</h3><div className="form-grid">
       <NumberField key={commissionOverride === null ? 'auto' : 'manual'} label="平台佣金率" value={round2(commissionRate * 100)} suffix="%" max={100} onCommit={(value) => { if (value !== null) setCommissionOverride(value / 100); }} onValidity={validity('commission')}/>
       <NumberField label="广告费率" value={round2(adRate * 100)} suffix="%" max={100} onCommit={(value) => { if (value !== null) setAdRate(value / 100); }} onValidity={validity('ad')}/>
       <div className="field"><label htmlFor="genius-enabled">Genius 佣金</label><select id="genius-enabled" value={geniusEnabled ? 'on' : 'off'} onChange={(event) => setGeniusEnabled(event.target.value === 'on')}><option value="on">开启</option><option value="off">关闭</option></select></div>
-      {geniusEnabled && <NumberField label="Genius 费用" value={geniusFeeRon} suffix="RON" onCommit={(value) => { if (value !== null) setGeniusFeeRon(value); }} onValidity={validity('genius')}/>}
+      {geniusEnabled && <><NumberField label="Genius 费用" value={geniusFeeRon} suffix="RON" onCommit={(value) => { if (value !== null) setGeniusFeeRon(value); }} onValidity={validity('genius')}/><p className="helper profit-full-row genius-hint">不含 VAT 的 RON 参考费，按单件含税售价估算，多件合单可能升档。</p></>}
       <NumberField label="结汇损耗" value={round2(settlementLossRate * 100)} suffix="%" max={100} onCommit={(value) => { if (value !== null) setSettlementLossRate(value / 100); }} onValidity={validity('settlement')}/>
       <NumberField label="退货损耗率" value={round2(returnLossRate * 100)} suffix="%" max={100} onCommit={(value) => { if (value !== null) setReturnLossRate(value / 100); }} onValidity={validity('returnLoss')}/>
     </div>
-      <p className="commission-hint">佣金与广告按不含税售价计提。{commissionOverride === null ? matchedCommission.category ? `已按类目自动匹配 · ${matchedCommission.category}` : '未匹配类目，采用 16% 参考值' : <button className="text-button" onClick={() => setCommissionOverride(null)}>恢复类目匹配</button>}</p>
+      <p className="commission-hint">佣金与广告按不含税售价计提。结汇损耗按扣完平台费后的净回款估算，退货损耗按含税售价估算。{commissionOverride === null
+        ? matchedCommission.categoryId !== null ? `已匹配参考佣金 ${round2(matchedCommission.rate * 100)}%（可按合同修改） · ${matchedCommission.category}` : '未匹配类目（eMAG 通常 7%–25%，请按合同调整）'
+        : <>当前佣金率为手动值 <button className="text-button" type="button" onClick={() => setCommissionOverride(null)}>恢复类目匹配</button></>}</p>
     </div>
     {result && <details className="formula"><summary>查看费用明细</summary><dl className="profit-breakdown">
       <div><dt>不含税售价</dt><dd>{round2((priceRon ?? 0) / (1 + vatRate)).toFixed(2)} RON</dd></div>

@@ -19,21 +19,15 @@ export function calculateReturnLossRmb(grossRevenueRmb: number, returnLossRate: 
 }
 
 function calculateBreakEvenPriceRon(input: ProfitInput, costsRmb: number, returnLossRate: number): number | null {
-  const fixedRon = input.localFeeRon + (input.storageFeeRon ?? 0);
-  const variableRon = ((1 / (1 + input.vatRate) - input.commissionRate - (input.adRate ?? 0)) *
-    (1 - input.settlementLossRate) - returnLossRate) * input.exchangeRate;
-  if (variableRon <= 0) return null;
-  const boundaries = [0.01, 40, 50, 75]
-    .filter(Number.isFinite).sort((left, right) => left - right);
-  const candidates = boundaries.map((minimum, index) => {
-    const maximum = boundaries[index + 1] ?? Infinity;
-    const geniusFee = input.geniusEnabled === false ? 0 : input.geniusFeeRon ?? 0;
-    if (variableRon <= 0) return Infinity;
-    const numerator = costsRmb + (fixedRon + geniusFee) * input.exchangeRate * (1 - input.settlementLossRate);
-    const price = Math.ceil(numerator / variableRon * 100 - 1e-8) / 100;
-    return price >= minimum && price < maximum ? price : Infinity;
-  });
-  return Math.min(...candidates) === Infinity ? null : Math.min(...candidates);
+  const geniusFeeRon = input.geniusEnabled === false ? 0 : input.geniusFeeRon ?? 0;
+  const fixedRon = input.localFeeRon + (input.storageFeeRon ?? 0) + geniusFeeRon;
+  // 预估净利润先将含税售价还原为不含税售价，再扣佣金和广告，随后按平台费后的净回款扣结汇损耗。
+  const sellerProceedsFactor = (1 - input.commissionRate - (input.adRate ?? 0)) / (1 + input.vatRate);
+  const netProfitFactor = sellerProceedsFactor * (1 - input.settlementLossRate) - returnLossRate;
+  if (netProfitFactor <= 0) return null;
+  const fixedCostAfterSettlementRon = fixedRon * (1 - input.settlementLossRate);
+  const totalCostRon = costsRmb / input.exchangeRate;
+  return (totalCostRon + fixedCostAfterSettlementRon) / netProfitFactor;
 }
 
 export function calculateProfit(input: ProfitInput): ProfitResult | null {
@@ -60,7 +54,9 @@ export function calculateProfit(input: ProfitInput): ProfitResult | null {
   const sellerProceedsRON = priceNetRON - commissionRon - adFeeRon - input.localFeeRon - storageFeeRon - geniusFeeRon;
   const settlementLossRon = sellerProceedsRON > 0 ? sellerProceedsRON * input.settlementLossRate : 0;
   const returnLossRon = input.priceRon * returnLossRate;
-  const netProfitRmb = (sellerProceedsRON - settlementLossRon - returnLossRon) * input.exchangeRate - input.procurementRmb - shippingRmb;
+  const calculatedNetProfitRmb = (sellerProceedsRON - settlementLossRon - returnLossRon) * input.exchangeRate - input.procurementRmb - shippingRmb;
+  // 精确盈亏平衡解会受 IEEE-754 浮点误差影响，将接近零的残差归零，避免界面显示极小负数。
+  const netProfitRmb = Math.abs(calculatedNetProfitRmb) < 1e-10 ? 0 : calculatedNetProfitRmb;
   const netProfitRon = netProfitRmb / input.exchangeRate;
   const marginPercent = netProfitRmb / (input.priceRon * input.exchangeRate) * 100;
   const grossMarginPercent = netProfitRmb / (priceNetRON * input.exchangeRate) * 100;

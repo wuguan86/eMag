@@ -1,13 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { isNullableNonnegative, useLocalValue } from '../storage/hooks';
 import { checkEasyboxFit } from '../utils/easybox';
 import { NumberField } from './Fields';
-import { findFbeOrderFee } from '../config/fbeRates';
+import { findFbeOrderMatch, volumeM3FromDimensions } from '../config/fbeRates';
 
 const compartmentLabels = { small: '小格', medium: '中格', large: '大格' };
 const toMillimeters = (centimeters: number | null) => centimeters === null ? null : centimeters * 10;
 
-export function EasyboxFields({ productId, weightKg, onFbeEstimate }: { productId: string; weightKg: number | null; onFbeEstimate: (fee: number | null) => void }) {
+export function EasyboxFields({ productId, weightKg, onFbeEstimate, onVolumeEstimate }: {
+  productId: string;
+  weightKg: number | null;
+  onFbeEstimate: (fee: number | null) => void;
+  onVolumeEstimate: (volumeM3: number | null) => void;
+}) {
   const [length, setLength] = useLocalValue<number | null>(`package.length.${productId}`, null, isNullableNonnegative);
   const [width, setWidth] = useLocalValue<number | null>(`package.width.${productId}`, null, isNullableNonnegative);
   const [height, setHeight] = useLocalValue<number | null>(`package.height.${productId}`, null, isNullableNonnegative);
@@ -23,9 +28,12 @@ export function EasyboxFields({ productId, weightKg, onFbeEstimate }: { productI
     invalid.height ? null : toMillimeters(height),
     weightKg,
   );
+  const fbeMatch = useMemo(() => findFbeOrderMatch(length, width, height, weightKg), [length, width, height, weightKg]);
+  const volumeM3 = useMemo(() => volumeM3FromDimensions(length, width, height), [length, width, height]);
   useEffect(() => {
-    onFbeEstimate(findFbeOrderFee(length, width, height, weightKg));
-  }, [length, width, height, weightKg, onFbeEstimate]);
+    onFbeEstimate(fbeMatch?.orderFeeRon ?? null);
+    onVolumeEstimate(volumeM3);
+  }, [fbeMatch, volumeM3, onFbeEstimate, onVolumeEstimate]);
   return <fieldset className="easybox-fields">
     <legend>商品包装尺寸 <span className="muted">· 选填</span></legend>
     <div className="easybox-dimensions">
@@ -37,5 +45,8 @@ export function EasyboxFields({ productId, weightKg, onFbeEstimate }: { productI
         : fit === 'incomplete' ? <p className="helper">填写三边和上方的单件重量后，可判断能否放入自提柜。</p>
           : <span className="badge green">✅ 可进 Easybox（{compartmentLabels[fit]}）</span>}
     </div>
+    {fbeMatch && <p className="helper fbe-estimate-note">FBE 参考 {fbeMatch.orderFeeRon} RON · {fbeMatch.plc} / {fbeMatch.weightBandG} g 档
+      <small title={`取回费 ${fbeMatch.removalFeeRon} RON，销毁费 ${fbeMatch.disposalFeeRon} RON`}>取回 {fbeMatch.removalFeeRon} RON · 销毁 {fbeMatch.disposalFeeRon} RON</small>
+    </p>}
   </fieldset>;
 }

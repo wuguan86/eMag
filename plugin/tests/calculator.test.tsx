@@ -34,10 +34,14 @@ describe('利润面板提交与校验', () => {
 
     commitNumber('销售价', '45');
     expect((screen.getByLabelText('Genius 费用') as HTMLInputElement).value).toBe('4');
+    commitNumber('销售价', '35');
+    expect((screen.getByLabelText('Genius 费用') as HTMLInputElement).value).toBe('3');
     commitNumber('销售价', '60');
     expect((screen.getByLabelText('Genius 费用') as HTMLInputElement).value).toBe('5');
     commitNumber('销售价', '30');
     expect((screen.getByLabelText('Genius 费用') as HTMLInputElement).value).toBe('3');
+    commitNumber('销售价', '399.99');
+    expect((screen.getByLabelText('Genius 费用') as HTMLInputElement).value).toBe('8');
   });
 
   it('采购成本只在失焦时提交，无效成本不能通过切换运费绕过', () => {
@@ -66,15 +70,22 @@ describe('利润面板提交与校验', () => {
   });
 
   it('按类目匹配佣金，手调不受异步类目变化影响，支持恢复自动', () => {
-    const current = { ...product, productId: 'COMMISSIONTEST', breadcrumbs: ['Fashion', 'Ghete barbati'] };
+    const current = { ...product, productId: 'COMMISSIONTEST', categoryLeafId: 49, breadcrumbs: ['Fashion', 'Ghete barbati'] };
     const view = render(<ProfitCalculator product={current}/>);
-    expect((screen.getByLabelText('平台佣金率') as HTMLInputElement).value).toBe('17');
+    expect((screen.getByLabelText('平台佣金率') as HTMLInputElement).value).toBe('10');
+    expect(screen.getByText(/已匹配参考佣金 10%（可按合同修改）/)).toBeTruthy();
     const commission = screen.getByLabelText('平台佣金率');
     fireEvent.focus(commission); fireEvent.change(commission, { target: { value: '13' } }); fireEvent.blur(commission);
     view.rerender(<ProfitCalculator product={{ ...current, breadcrumbs: ['Telefoane mobile'] }}/>);
     expect((screen.getByLabelText('平台佣金率') as HTMLInputElement).value).toBe('13');
     fireEvent.click(screen.getByRole('button', { name: '恢复类目匹配' }));
     expect((screen.getByLabelText('平台佣金率') as HTMLInputElement).value).toBe('10');
+  });
+
+  it('没有 ID 或匹配类目时保留默认佣金并提示可按合同调整', () => {
+    render(<ProfitCalculator product={{ ...product, productId: 'UNKNOWNCOMMISSION', breadcrumbs: ['Unknown'] }}/>);
+    expect((screen.getByLabelText('平台佣金率') as HTMLInputElement).value).toBe('16');
+    expect(screen.getByText(/未匹配类目（eMAG 通常 7%–25%，请按合同调整）/)).toBeTruthy();
   });
 
   it('展示品牌与自营风险，并通过最低报价回调提供试算售价', () => {
@@ -270,6 +281,36 @@ describe('利润面板提交与校验', () => {
     expect((screen.getByLabelText('FBE 配送费') as HTMLInputElement).value).toBe('5.4');
   });
 
+  it('从 dataLayer 获取 Category Leaf ID 并匹配工作簿佣金', () => {
+    const document = new DOMParser().parseFromString(`
+      <h1 class="page-title">LCD display</h1>
+      <p class="product-new-price">100 Lei</p>
+      <script>window.dataLayer = window.dataLayer || []; window.dataLayer.push({"categoryLeafId":49});</script>
+    `, 'text/html');
+    const parsed = parseProduct(document, 'https://www.emag.ro/monitor/pd/ID49/');
+    expect(parsed.categoryLeafId).toBe(49);
+    render(<ProfitCalculator product={parsed}/>);
+    expect((screen.getByLabelText('平台佣金率') as HTMLInputElement).value).toBe('10');
+  });
+
+  it('库龄 15 天免仓储、45 天按季节费率自动估算且支持手动覆盖', () => {
+    render(<ProfitCalculator product={{ ...product, productId: 'STORAGEAUTO' }}/>);
+    commitNumber('长', '10');
+    commitNumber('宽', '10');
+    commitNumber('高', '10');
+    fireEvent.change(screen.getByLabelText('自然月'), { target: { value: '4' } });
+    fireEvent.change(screen.getByLabelText('预计库龄天数'), { target: { value: '15' } });
+    fireEvent.blur(screen.getByLabelText('预计库龄天数'));
+    expect((screen.getByLabelText('预计仓储费') as HTMLInputElement).value).toBe('0');
+    commitNumber('预计库龄天数', '45');
+    expect((screen.getByLabelText('预计仓储费') as HTMLInputElement).value).toBe('0.02');
+    commitNumber('预计仓储费', '0.9');
+    fireEvent.change(screen.getByLabelText('自然月'), { target: { value: '10' } });
+    expect((screen.getByLabelText('预计仓储费') as HTMLInputElement).value).toBe('0.9');
+    fireEvent.click(screen.getByRole('button', { name: '恢复自动估算' }));
+    expect((screen.getByLabelText('预计仓储费') as HTMLInputElement).value).toBe('0.03');
+  });
+
   it('利润计算仅显示 FBE 尾程费用', () => {
     const { container } = render(<ProfitCalculator product={{ ...product, productId: 'FBMTEST' }}/>);
     fireEvent.change(screen.getByLabelText('头程计费'), { target: { value: 'fixed' } });
@@ -279,12 +320,11 @@ describe('利润面板提交与校验', () => {
     expect(screen.queryByLabelText('自发货 (FBM)')).toBeNull();
     expect(screen.queryByLabelText('当地运费')).toBeNull();
     expect(screen.getByLabelText('FBE 配送费')).toBeTruthy();
-    expect(screen.getByText(/商品包装尺寸/)).toBeTruthy();
+    expect(screen.getByRole('group', { name: /商品包装尺寸/ })).toBeTruthy();
     expect(screen.queryByText(/小额订单附加费/)).toBeNull();
     expect(screen.queryByLabelText('小额订单门槛')).toBeNull();
     expect(screen.getByLabelText('自然月')).toBeTruthy();
-    expect((screen.getByLabelText('月仓储预估费') as HTMLInputElement).value).toBe('0');
-    expect(screen.getByText('新品30天免仓储费，超期可手动填入')).toBeTruthy();
+    expect(screen.getByLabelText('预计仓储费')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('自然月'), { target: { value: '4' } });
     expect((screen.getByLabelText('自然月') as HTMLSelectElement).value).toBe('4');
     expect(screen.getByRole('heading', { name: '模块 ③ 仓库管理' })).toBeTruthy();

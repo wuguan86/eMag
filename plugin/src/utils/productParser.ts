@@ -63,7 +63,7 @@ function readGenius(priceNode: Element) {
 export function readProductSnapshot(document: Document, url: string) {
   const product: ProductSnapshot = { productId: productIdFromUrl(url) ?? '', url,
     title: null, imageUrl: null, priceRon: null, sellerName: null, isEmagSeller: null,
-    otherOfferCount: null, brandName: null, breadcrumbs: null, lowestOtherOfferRon: null,
+    otherOfferCount: null, brandName: null, breadcrumbs: null, categoryLeafId: null, lowestOtherOfferRon: null,
     pagePrice: null, isGenius: null, reviewActivity: null, productRating: null, newOfferSellers: null, lowestNewOffer: null,
     offersCollapsed: null, offerDrawerLoaded: null, refurbishedOffer: null,
     voucher: null, sources: {}, missingFields: [], capturedAt: Date.now() };
@@ -159,6 +159,7 @@ export function readProductSnapshot(document: Document, url: string) {
   const metadata = readProductMetadata(document, url);
   setField('brandName', metadata.brandName, 'dom:brand', metadata.evidence.brandName);
   setField('breadcrumbs', metadata.breadcrumbs, 'dom:breadcrumbs', metadata.evidence.breadcrumbs);
+  setField('categoryLeafId', metadata.categoryLeafId, metadata.categoryLeafId === null ? 'missing:category-id' : 'page-data:category-id', metadata.evidence.categoryLeafId);
   const voucher = readProductVoucher(document, url);
   if (voucher) setField('voucher', voucher.value, 'dom:voucher', [voucher.node, ...voucher.node.childNodes]);
 
