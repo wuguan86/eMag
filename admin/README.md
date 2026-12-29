@@ -12,10 +12,10 @@ py -m venv .venv
 Copy-Item .env.example .env
 ```
 
-配置模型供应商的 `LLM_BASE_URL`、`LLM_MODEL` 和 `LLM_API_KEY`。
+配置模型供应商的 `LLM_BASE_URL`、`LLM_MODEL` 和 `LLM_API_KEY`。`LLM_MODEL` 用于从原标题提炼短品名；中文短品名的 RO/BG/HU 翻译默认使用百炼 `qwen-mt-flash`，可通过 `LLM_TRANSLATION_MODEL` 覆盖模型名。
 `LLM_BASE_URL` 填供应商的接口基础地址，例如 `https://api.example.com/v1`，应用会追加 `/chat/completions`。
 品名接口匿名开放给插件使用，`LLM_API_KEY` 仅保存在服务端。服务端不再需要插件访问令牌。
-如果模型默认开启深度思考且接口支持 `enable_thinking`（例如 `qwen3.8-flash`），可在 `.env` 中设置 `LLM_ENABLE_THINKING=false`，缩短品名提炼和翻译的等待时间。留空时沿用模型供应商的默认行为。修改后重启服务。
+如果提炼模型默认开启深度思考且接口支持 `enable_thinking`（例如 `qwen3.8-flash`），可在 `.env` 中设置 `LLM_ENABLE_THINKING=false`。该选项仅发送给提炼模型。翻译服务对中文短品名并发请求三种目标语言，单路超时或返回无效内容时接口返回错误，前端可重试。修改配置后重启服务。
 
 ```powershell
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --env-file .env --host 127.0.0.1 --port 8000 --no-access-log

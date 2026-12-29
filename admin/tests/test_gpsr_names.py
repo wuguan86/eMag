@@ -52,23 +52,22 @@ def test_translate_calls_model_once_and_reuses_original_for_source_target():
     assert response.json() == {**NAMES, 'ro': 'Maiou de damă'}
 
 
-@pytest.mark.parametrize(('configured', 'expected'), [(None, None), ('false', False), ('true', True)])
-def test_translate_passes_thinking_option_only_when_configured(monkeypatch, configured, expected):
+def test_chinese_translation_uses_mt_options_without_thinking(monkeypatch):
     monkeypatch.setenv('LLM_BASE_URL', SETTINGS.model_base_url)
     monkeypatch.setenv('LLM_MODEL', SETTINGS.model_name)
     monkeypatch.setenv('LLM_API_KEY', SETTINGS.model_api_key)
-    if configured is None:
-        monkeypatch.delenv('LLM_ENABLE_THINKING', raising=False)
-    else:
-        monkeypatch.setenv('LLM_ENABLE_THINKING', configured)
-
     def handler(request):
         body = json.loads(request.content)
-        if expected is None:
-            assert 'enable_thinking' not in body
-        else:
-            assert body['enable_thinking'] is expected
-        return model_response({key: value for key, value in NAMES.items() if key != 'zh'})
+        assert body['model'] == 'qwen-mt-flash'
+        assert body['temperature'] == 0
+        assert 'top_p' not in body
+        assert 'enable_thinking' not in body
+        assert len(body['messages']) == 1
+        assert body['messages'][0]['role'] == 'user'
+        assert body['translation_options']['source_lang'] == 'Chinese'
+        translated = {'Romanian': NAMES['ro'], 'Bulgarian': NAMES['bg'],
+                      'Hungarian': NAMES['hu']}[body['translation_options']['target_lang']]
+        return httpx.Response(200, json={'choices': [{'message': {'content': translated}}]})
 
     transport = httpx.MockTransport(handler)
     with TestClient(create_app(Settings.from_environment(), model_transport=transport)) as client:
@@ -76,6 +75,19 @@ def test_translate_passes_thinking_option_only_when_configured(monkeypatch, conf
 
     assert response.status_code == 200
     assert response.json() == NAMES
+
+
+def test_translation_normalizes_romanian_and_rejects_invalid_outputs():
+    from app.model import ModelError, NameModel
+
+    assert NameModel.normalize_translation('  „Cafetieră de cafea”  ', 'ro') == 'Cafetieră de cafea'
+    assert NameModel.normalize_translation('Cafea cu şurub şi ţeavă', 'ro') == 'Cafea cu șurub și țeavă'
+    with pytest.raises(ModelError):
+        NameModel.normalize_translation('Coffee machine', 'bg')
+    with pytest.raises(ModelError):
+        NameModel.normalize_translation('咖啡机', 'ro')
+    with pytest.raises(ModelError):
+        NameModel.normalize_translation('Aparat de cafea. Este o alegere excelentă.', 'ro')
 
 
 def test_health_anonymous_access_and_invalid_inputs_do_not_call_model():
@@ -125,7 +137,14 @@ def test_rejects_incomplete_or_invalid_model_output(content):
 def test_translates_each_supported_language_and_preserves_source(language, source_key):
     original = NAMES[source_key] if source_key else 'Ribbed camisole'
     content = {key: value for key, value in NAMES.items() if key != source_key}
-    with make_client(lambda _: model_response(content)) as client:
+    if language == 'zh-CN':
+        def handler(request):
+            target = json.loads(request.content)['translation_options']['target_lang']
+            key = {'Romanian': 'ro', 'Bulgarian': 'bg', 'Hungarian': 'hu'}[target]
+            return httpx.Response(200, json={'choices': [{'message': {'content': NAMES[key]}}]})
+    else:
+        handler = lambda _: model_response(content)
+    with make_client(handler) as client:
         response = client.post(f'{API}/translate', json={'name': original, 'sourceLanguage': language})
     assert response.status_code == 200
     assert response.json() == NAMES

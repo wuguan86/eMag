@@ -9,6 +9,7 @@ class Settings:
     model_name: str
     model_api_key: str = field(repr=False)
     model_enable_thinking: bool | None = None
+    translation_model_name: str = 'qwen-mt-flash'
 
     @classmethod
     def from_environment(cls) -> 'Settings':
@@ -28,4 +29,8 @@ class Settings:
         thinking_option = os.getenv('LLM_ENABLE_THINKING', '').strip().lower()
         if thinking_option not in {'', 'true', 'false'}:
             raise RuntimeError('LLM_ENABLE_THINKING 必须填写 true 或 false，也可以留空。')
-        return cls(*(values[key] for key in keys), model_enable_thinking=thinking_option == 'true' if thinking_option else None)
+        translation_model = os.getenv('LLM_TRANSLATION_MODEL', 'qwen-mt-flash').strip()
+        if not translation_model:
+            raise RuntimeError('LLM_TRANSLATION_MODEL 不能为空。')
+        return cls(*(values[key] for key in keys), model_enable_thinking=thinking_option == 'true' if thinking_option else None,
+                   translation_model_name=translation_model)

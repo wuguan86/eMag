@@ -18,10 +18,11 @@ const offlinePackage = {
 };
 
 const offlineSteps = [
-  '解压 ZIP 文件',
-  <>打开 <code>chrome://extensions</code></>,
-  <>开启右上角「开发者模式」</>,
-  <>点击「加载已解压的扩展程序」，选中解压目录</>,
+  '解压 ZIP，放到固定文件夹',
+  <>在 Chrome 地址栏输入 <code>chrome://extensions</code></>,
+  <>开启右上角的「开发者模式」</>,
+  <>点击「加载已解压的扩展程序」，选择解压后的 extension 文件夹</>,
+  '刷新 eMAG 商品页即可使用',
 ];
 
 function OfflineInstallContent() {

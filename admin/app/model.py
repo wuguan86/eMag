@@ -37,6 +37,18 @@ class NameModel:
         return RefinedName(name=self.read_name(result, 'name', chinese=request.source_language == 'zh-CN'))
 
     async def translate(self, request: TranslateRequest) -> TranslatedNames:
+        if request.source_language == 'zh-CN':
+            translations = await asyncio.gather(*(
+                self.translate_chinese(request.name, target, language)
+                for target, language in (('ro', 'Romanian'), ('bg', 'Bulgarian'), ('hu', 'Hungarian'))
+            ), return_exceptions=True)
+            names = {'zh': request.name}
+            for key, result in zip(('ro', 'bg', 'hu'), translations):
+                if isinstance(result, BaseException):
+                    raise result
+                names[key] = result
+            return TranslatedNames(**names)
+
         source_key = 'zh' if request.source_language == 'zh-CN' else request.source_language
         targets = {key: language for key, language in TARGET_LANGUAGES.items() if key != source_key}
         instruction = (
@@ -51,6 +63,27 @@ class NameModel:
             names[source_key] = request.name
         return TranslatedNames(**names)
 
+    async def translate_chinese(self, name: str, target: str, language: str) -> str:
+        payload = {
+            'model': self.settings.translation_model_name,
+            'messages': [{'role': 'user', 'content': name}],
+            'temperature': 0,
+            'translation_options': {
+                'source_lang': 'Chinese',
+                'target_lang': language,
+                'domains': (
+                    'Translate as a short retail noun phrase for an EU GPSR / eMAG compliance label. '
+                    'Do not invent words or add explanations. Romanian must use standard comma-below diacritics '
+                    '(ă, â, î, ș, ț), not cedilla characters.'
+                ),
+            },
+        }
+        content = await self.request_model(payload)
+        if not isinstance(content, str):
+            raise ModelError(502, '模型返回的品名格式无效，请重试。')
+        normalized = self.normalize_translation(content, target)
+        return self.read_name({'name': normalized}, 'name', chinese=False)
+
     async def complete(self, instruction: str, request: RefineRequest | TranslateRequest) -> dict:
         payload = {
             'model': self.settings.model_name,
@@ -62,6 +95,9 @@ class NameModel:
         # 仅在显式配置时发送扩展参数，以兼容不支持思考开关的模型供应商。
         if self.settings.model_enable_thinking is not None:
             payload['enable_thinking'] = self.settings.model_enable_thinking
+        return await self.request_model(payload, parse_json=True)
+
+    async def request_model(self, payload: dict, *, parse_json: bool = False) -> dict | str:
         try:
             async with asyncio.timeout(15):
                 response = await self.client.post(
@@ -79,6 +115,8 @@ class NameModel:
             raise ModelError(502, '模型服务暂不可用，请稍后重试。')
         try:
             content = response.json()['choices'][0]['message']['content'].strip()
+            if not parse_json:
+                return content
             # 接受部分兼容供应商对 JSON 加上的 Markdown 围栏。
             fenced = re.fullmatch(r'```(?:json)?\s*(.+?)\s*```', content, flags=re.DOTALL | re.IGNORECASE)
             result = json.loads(fenced[1] if fenced else content)
@@ -87,6 +125,17 @@ class NameModel:
         except (ValueError, KeyError, IndexError, TypeError, AttributeError):
             pass
         raise ModelError(502, '模型返回的品名格式无效，请重试。')
+
+    @staticmethod
+    def normalize_translation(value: str, target: str) -> str:
+        name = value.strip().strip('"“”„‟\'‘’`').strip()
+        if not name or CHINESE.search(name) or re.search(r'[.!?。！？]\s+\S', name):
+            raise ModelError(502, '模型返回的译文包含无效内容，请重试。')
+        if target == 'bg' and not re.search(r'[А-Яа-яЀ-џ]', name):
+            raise ModelError(502, '模型返回的保加利亚语品名无效，请重试。')
+        if target == 'ro':
+            name = name.translate(str.maketrans({'ş': 'ș', 'ţ': 'ț', 'Ş': 'Ș', 'Ţ': 'Ț'}))
+        return name
 
     @staticmethod
     def read_name(result: dict, key: str, *, chinese: bool) -> str:
