@@ -72,6 +72,10 @@
 .profit-breakdown { margin-top: 12px !important; padding-top: 6px; border-top: 1px solid #eef1f6; }
 .profit-breakdown > div { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; }
 .profit-breakdown dd { color: #526079; text-align: right; }
+.profit-breakdown > .breakdown-heading { display: block; margin-top: 10px; padding-top: 9px; border-top: 1px solid #eef1f6; color: #253653; font-weight: 650; }
+.profit-breakdown > .breakdown-heading:first-child { margin-top: 0; padding-top: 3px; border-top: 0; }
+.profit-breakdown > .breakdown-profit { display: flex; justify-content: space-between; gap: 12px; margin-top: 10px; padding-top: 10px; border-top: 1px solid #dfe5ef; color: #253653; font-weight: 700; }
+.profit-breakdown > .breakdown-profit dd { color: #1d4ed8; }
 .profit-group { margin: 0 0 14px; padding: 10px; border: 1px solid #e3eaf5; border-radius: 6px; background: #fbfcff; }
 .profit-group h3 { margin: 0 0 9px; color: #253653; font-size: 12px; font-weight: 700; }
 .profit-group .field { margin-bottom: 10px; }

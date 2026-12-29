@@ -44,12 +44,14 @@ export function ProfitCalculator({ product, suggestedSalePrice = null }: { produ
   const [productCount, setProductCount] = useLocalValue('profit.productCount', 1, (value): value is number => Number.isInteger(value) && (value as number) > 0);
   const [ratePerKg, setRatePerKg] = useLocalValue<number | null>('profit.ratePerKg', null, isNullableNonnegative);
   const [ratePerM3, setRatePerM3] = useLocalValue<number | null>('profit.ratePerM3', null, isNullableNonnegative);
+  const [totalVolumeM3, setTotalVolumeM3] = useLocalValue<number | null>('profit.totalVolumeM3', null, isNullableNonnegative);
   const [procurementRmb, setProcurementRmb] = useLocalValue<number | null>(product ? `cost.${product.productId}` : 'profit.manualProcurementRmb', null, isNullableNonnegative);
   const [manualSalePriceRon, setManualSalePriceRon] = useLocalValue<number | null>('profit.manualSalePriceRon', null, isNullableNonnegative);
   const [saleOverride, setSaleOverride] = useState<number | null>(suggestedSalePrice);
   const [manualVoucherBase, setManualVoucherBase] = useState<number | null>(null);
   const [packageVolumeM3, setPackageVolumeM3] = useState<number | null>(null);
   const [saleRevision, setSaleRevision] = useState(0);
+  const [breakdownOpen, setBreakdownOpen] = useState(false);
   const [invalid, setInvalid] = useState<Record<string, boolean>>({});
   const priceRon = product ? saleOverride ?? product.priceRon : manualSalePriceRon;
   const voucherPriceRon = resolveVoucherPriceRon(product?.priceRon ?? manualVoucherBase, product?.voucher ?? null);
@@ -67,13 +69,16 @@ export function ProfitCalculator({ product, suggestedSalePrice = null }: { produ
   useEffect(() => {
     if (storageFeeManual === false && storageEstimate !== null) setStorageFeeRon(storageEstimate);
   }, [storageEstimate, storageFeeManual, setStorageFeeRon]);
-  const activeShippingFields = shippingMode === 'weight' ? ['weight', 'quantity', 'rate']
-    : shippingMode === 'volume' ? ['volumeRate'] : ['fixedShipping'];
-  const invalidCost = Object.entries(invalid).some(([key, value]) => value && (key === 'cost' || key === 'sale' || activeShippingFields.includes(key)));
-  const volumeShippingRmb = packageVolumeM3 !== null && ratePerM3 !== null ? packageVolumeM3 * ratePerM3 : 0;
-  const calculatedShippingRmb = shippingMode === 'volume' ? volumeShippingRmb : shippingRmb;
-  const result = invalidCost || (shippingMode === 'volume' && ratePerM3 === null) ? null : calculateProfit({ priceRon, procurementRmb, exchangeRate, vatRate, commissionRate, shippingMode,
-    shippingRmb: calculatedShippingRmb, weightKg, productCount, ratePerKg, market, fulfillmentMode: 'fbe', localFeeRon: fbeFee, returnLossRate, settlementLossRate,
+  const activeShippingFields = shippingMode === 'weight' ? ['weight', 'rate']
+    : shippingMode === 'volume' ? ['totalVolume', 'volumeRate'] : ['fixedShipping'];
+  const invalidCost = Object.entries(invalid).some(([key, value]) => value && (key === 'cost' || key === 'sale' || key === 'quantity' || activeShippingFields.includes(key)));
+  const singleShippingRmb = shippingMode === 'weight' && weightKg !== null && ratePerKg !== null
+    ? weightKg * ratePerKg / productCount
+    : shippingMode === 'volume' && totalVolumeM3 !== null && ratePerM3 !== null
+      ? totalVolumeM3 * ratePerM3 / productCount
+      : shippingMode === 'fixed' ? shippingRmb / productCount : null;
+  const result = invalidCost || singleShippingRmb === null ? null : calculateProfit({ priceRon, procurementRmb, exchangeRate, vatRate, commissionRate, shippingMode: 'fixed',
+    shippingRmb: singleShippingRmb, weightKg, productCount, ratePerKg, market, fulfillmentMode: 'fbe', localFeeRon: fbeFee, returnLossRate, settlementLossRate,
     adRate, geniusEnabled, geniusFeeRon, storageFeeRon });
   const singleItemWeightKg = weightKg === null ? null : weightKg / productCount;
   const validity = (key: string) => (valid: boolean) => setInvalid((current) => ({ ...current, [key]: !valid }));
@@ -96,18 +101,17 @@ export function ProfitCalculator({ product, suggestedSalePrice = null }: { produ
     </div></div>
     <div className="profit-group"><h3>模块 ① 头程费用</h3><div className="form-grid"><div className="field"><label htmlFor="shipping-mode">头程计费</label><select id="shipping-mode" value={shippingMode} onChange={(event) => setShippingMode(event.target.value as ProfitSettings['shippingMode'])}><option value="weight">按重量</option><option value="volume">按体积</option><option value="fixed">一口价</option></select></div>
       {shippingMode === 'weight' && <>
-        <NumberField label="计费重量（总重）" value={weightKg} suffix="kg" positive allowEmpty onCommit={setWeightKg} onValidity={validity('weight')}/>
-        <NumberField label="商品个数" value={productCount} positive integer onCommit={(value) => { if (value !== null) setProductCount(value); }} onValidity={validity('quantity')}/>
+        <NumberField label="计费总重" value={weightKg} suffix="kg" positive allowEmpty onCommit={setWeightKg} onValidity={validity('weight')}/>
         <NumberField label="每公斤运费" value={ratePerKg} suffix="RMB/kg" allowEmpty onCommit={setRatePerKg} onValidity={validity('rate')}/>
       </>}
       {shippingMode === 'volume' && <>
+        <NumberField label="计费总体积" value={totalVolumeM3} suffix="m³" allowEmpty onCommit={setTotalVolumeM3} onValidity={validity('totalVolume')}/>
         <NumberField label="每立方米运费" value={ratePerM3} suffix="RMB/m³" allowEmpty onCommit={setRatePerM3} onValidity={validity('volumeRate')}/>
-        <div className="field"><label>单件体积</label><output className="profit-output">{packageVolumeM3 === null ? '—' : `${(packageVolumeM3 * 1_000_000).toLocaleString('zh-CN', { maximumFractionDigits: 2 })} cm³（${packageVolumeM3.toLocaleString('zh-CN', { maximumFractionDigits: 6 })} m³）`}</output>
-          {packageVolumeM3 === null && <p className="helper" role="status">请在模块②输入包装尺寸</p>}</div>
+        <div className="field"><span className="muted">模块②包装尺寸可用于估算整批总体积</span><button className="text-button" type="button" disabled={packageVolumeM3 === null} onClick={() => setTotalVolumeM3(packageVolumeM3 === null ? null : packageVolumeM3 * productCount)}>按包装尺寸计算</button></div>
       </>}
-      {shippingMode === 'fixed' && <NumberField label="单件头程金额" value={shippingRmb} suffix="RMB" onCommit={(value) => { if (value !== null) setShippingRmb(value); }} onValidity={validity('fixedShipping')}/>}
-      {shippingMode !== 'volume' && <div className="field"><label>单件头程</label><output className="profit-output">{shippingMode === 'weight' && weightKg !== null && ratePerKg !== null ? `${round2(weightKg * ratePerKg / productCount).toFixed(2)} RMB` : shippingMode === 'fixed' ? `${round2(shippingRmb).toFixed(2)} RMB` : '—'}</output></div>}
-      {shippingMode === 'volume' && <div className="field"><label>单件头程</label><output className="profit-output">{`${round2(volumeShippingRmb).toFixed(2)} RMB`}</output></div>}
+      {shippingMode === 'fixed' && <NumberField label="包干总运费" value={shippingRmb} suffix="RMB" onCommit={(value) => { if (value !== null) setShippingRmb(value); }} onValidity={validity('fixedShipping')}/>}
+      <NumberField label="商品个数" value={productCount} positive integer onCommit={(value) => { if (value !== null) setProductCount(value); }} onValidity={validity('quantity')}/>
+      <div className="field"><label>单件头程</label><output className="profit-output">{singleShippingRmb === null ? '—' : `${round2(singleShippingRmb).toFixed(2)} RMB`}</output></div>
     </div></div>
     <div className="profit-group"><h3>模块 ② 尾程费用</h3><div className="form-grid">
       <NumberField label="FBE 配送费" value={fbeFee} suffix="RON" onCommit={(value) => { if (value !== null) setFbeFee(value); }} onValidity={validity('localFee')}/>
@@ -139,15 +143,20 @@ export function ProfitCalculator({ product, suggestedSalePrice = null }: { produ
         ? matchedCommission.categoryId !== null ? `已匹配参考佣金 ${round2(matchedCommission.rate * 100)}%（可按合同修改） · ${matchedCommission.category}` : '未匹配类目（eMAG 通常 7%–25%，请按合同调整）'
         : <>当前佣金率为手动值 <button className="text-button" type="button" onClick={() => setCommissionOverride(null)}>恢复类目匹配</button></>}</p>
     </div>
-    {result && <details className="formula"><summary>查看费用明细</summary><dl className="profit-breakdown">
+    {result && <details className="formula"><summary onClick={() => setBreakdownOpen((open) => !open)}>{breakdownOpen ? '收起费用明细' : '查看费用明细'}</summary><dl className="profit-breakdown">
+      <dt className="breakdown-heading">收入</dt>
       <div><dt>不含税售价</dt><dd>{round2((priceRon ?? 0) / (1 + vatRate)).toFixed(2)} RON</dd></div>
-      <div><dt>平台佣金</dt><dd>{round2(result.commissionRon).toFixed(2)} RON</dd></div>
-      <div><dt>广告费</dt><dd>{round2(result.adFeeRon).toFixed(2)} RON</dd></div>
-      <div><dt>Genius 费用</dt><dd>{round2(result.geniusFeeRon).toFixed(2)} RON</dd></div>
-      <div><dt>FBE 配送费</dt><dd>{round2(result.localFeeRon).toFixed(2)} RON</dd></div>
-      <div><dt>仓储费用</dt><dd>{round2(result.storageFeeRon).toFixed(2)} RON</dd></div>
-      <div><dt>结汇损耗</dt><dd>{round2(result.settlementLossRmb).toFixed(2)} RMB</dd></div>
-      <div><dt>退货损耗</dt><dd>{round2(result.returnLossRmb).toFixed(2)} RMB</dd></div>
+      <dt className="breakdown-heading">成本与支出</dt>
+      <div><dt>商品采购成本</dt><dd>{round2(procurementRmb ?? 0).toFixed(2)} RMB · −{round2((procurementRmb ?? 0) / exchangeRate).toFixed(2)} RON</dd></div>
+      <div><dt>单件头程运费</dt><dd>{round2(result.shippingRmb).toFixed(2)} RMB · −{round2(result.shippingRmb / exchangeRate).toFixed(2)} RON</dd></div>
+      <div><dt>FBE 订单处理费</dt><dd>−{round2(result.localFeeRon).toFixed(2)} RON</dd></div>
+      <div><dt>仓储费（{storageAgeDays ?? '—'}天 · {storageMonth <= 9 ? '淡季' : '旺季'}）</dt><dd>−{round2(result.storageFeeRon).toFixed(2)} RON</dd></div>
+      <div><dt>平台佣金（{round2(commissionRate * 100)}%）</dt><dd>−{round2(result.commissionRon).toFixed(2)} RON</dd></div>
+      <div><dt>广告费（{round2(adRate * 100)}%）</dt><dd>{result.adFeeRon === 0 ? '0.00' : `−${round2(result.adFeeRon).toFixed(2)}`} RON</dd></div>
+      <div><dt>Genius 费用</dt><dd>{result.geniusFeeRon === 0 ? '0.00' : `−${round2(result.geniusFeeRon).toFixed(2)}`} RON</dd></div>
+      <div><dt>结汇损耗（{round2(settlementLossRate * 100)}%）</dt><dd>−{round2(result.settlementLossRmb / exchangeRate).toFixed(2)} RON</dd></div>
+      <div><dt>退货风险损耗（{round2(returnLossRate * 100)}%）</dt><dd>−{round2(result.returnLossRmb / exchangeRate).toFixed(2)} RON</dd></div>
+      <dt className="breakdown-profit"><span>预估净利润</span><dd>{round2(result.netProfitRmb).toFixed(2)} RMB（{round2(result.netProfitRon).toFixed(2)} RON）</dd></dt>
     </dl></details>}
     {!result && <p className="muted">请填写售价、采购成本及运费参数，并修正无效输入。</p>}
   </Section></>;
