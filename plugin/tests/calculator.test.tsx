@@ -256,16 +256,22 @@ describe('利润面板提交与校验', () => {
     fireEvent.change(screen.getByLabelText('头程计费'), { target: { value: 'fixed' } });
     commitNumber('采购成本', '30');
     const profit = container.querySelector('.profit-result .result-value')!.textContent;
+    expect(screen.getByText('填入单件重量和三边尺寸后自动测算 FBE 订单处理费')).toBeTruthy();
     commitNumber('长', '10');
     commitNumber('宽', '47');
     commitNumber('高', '44');
     commitNumber('计费重量（总重）', '20');
     expect(screen.getByText(/可进 Easybox（小格）/)).toBeTruthy();
+    const fbeHint = screen.getByText('FBE 参考 16.8 RON · PLC-6 / 20000 g 档').parentElement;
+    expect(fbeHint?.textContent).toContain('档 · 取回');
     expect(container.querySelector('.profit-result .result-value')!.textContent).not.toBe(profit);
     fireEvent.change(screen.getByLabelText('头程计费'), { target: { value: 'weight' } });
     expect((screen.getByLabelText('计费重量（总重）') as HTMLInputElement).value).toBe('20');
     commitNumber('计费重量（总重）', '20.01');
     expect(screen.getByText(/超出 Easybox 最大规格或限重/)).toBeTruthy();
+    expect(fbeHint?.textContent).toContain('FBE 参考 21.8 RON · PLC-6 / 30000 g 档');
+    commitNumber('宽', '190');
+    expect(fbeHint?.textContent).toBe('未匹配 PLC-1～9 档位，请手动填写 FBE 配送费');
   });
 
   it('按商品个数分摊头程，并用单件重量查 FBE 费率', () => {

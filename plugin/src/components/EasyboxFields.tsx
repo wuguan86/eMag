@@ -30,6 +30,8 @@ export function EasyboxFields({ productId, weightKg, onFbeEstimate, onVolumeEsti
   );
   const fbeMatch = useMemo(() => findFbeOrderMatch(length, width, height, weightKg), [length, width, height, weightKg]);
   const volumeM3 = useMemo(() => volumeM3FromDimensions(length, width, height), [length, width, height]);
+  const packageInputComplete = !Object.values(invalid).some(Boolean)
+    && [length, width, height, weightKg].every((value) => value !== null && Number.isFinite(value) && value > 0);
   useEffect(() => {
     onFbeEstimate(fbeMatch?.orderFeeRon ?? null);
     onVolumeEstimate(volumeM3);
@@ -45,8 +47,10 @@ export function EasyboxFields({ productId, weightKg, onFbeEstimate, onVolumeEsti
         : fit === 'incomplete' ? <p className="helper">填写三边和上方的单件重量后，可判断能否放入自提柜。</p>
           : <span className="badge green">✅ 可进 Easybox（{compartmentLabels[fit]}）</span>}
     </div>
-    {fbeMatch && <p className="helper fbe-estimate-note">FBE 参考 {fbeMatch.orderFeeRon} RON · {fbeMatch.plc} / {fbeMatch.weightBandG} g 档
-      <small title={`取回费 ${fbeMatch.removalFeeRon} RON，销毁费 ${fbeMatch.disposalFeeRon} RON`}>取回 {fbeMatch.removalFeeRon} RON · 销毁 {fbeMatch.disposalFeeRon} RON</small>
-    </p>}
+    <p className="helper fbe-estimate-note" role="status">
+      {packageInputComplete && fbeMatch ? <><span>FBE 参考 {fbeMatch.orderFeeRon} RON · {fbeMatch.plc} / {fbeMatch.weightBandG} g 档</span>{' · '}
+        <small title={`取回费 ${fbeMatch.removalFeeRon} RON，销毁费 ${fbeMatch.disposalFeeRon} RON`}>取回 {fbeMatch.removalFeeRon} RON · 销毁 {fbeMatch.disposalFeeRon} RON</small></>
+        : packageInputComplete ? '未匹配 PLC-1～9 档位，请手动填写 FBE 配送费' : '填入单件重量和三边尺寸后自动测算 FBE 订单处理费'}
+    </p>
   </fieldset>;
 }
