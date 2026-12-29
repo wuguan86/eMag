@@ -1,4 +1,4 @@
-# 1.1.2 上架与打包说明
+# 上架与打包说明
 
 ## 已接入的公开资料
 
@@ -19,7 +19,7 @@ npm run package
 npm run test:release
 ~~~
 
-打包流程会重新运行单元测试、lint 和生产构建，校验清单版本、图标、页面、共享模块、懒加载资源、隐私说明和许可，再生成 `release/eMAG-seller-toolkit-1.1.2-YYYYMMDD.zip`。ZIP 资源统一使用 `/`，`manifest.json` 位于根目录。只读取 `dist` 的产物，拒绝将源码、测试、环境文件、source map 和本地服务权限混入正式包。
+打包流程会重新运行单元测试、lint 和生产构建，校验清单版本、图标、页面、共享模块、懒加载资源、隐私说明和许可，再生成 `release/eMAG-seller-toolkit-<版本>-YYYYMMDD.zip`。ZIP 资源统一使用 `/`，`manifest.json` 位于根目录。只读取 `dist` 的产物，拒绝将源码、测试、环境文件、source map 和本地服务权限混入正式包。
 
 `npm run test:release` 会实际解压生成的 ZIP，使用独立浏览器配置加载该目录，验证隐私入口、商品解析、保存、PDF/PNG 导出以及保存商品页面到模拟 1688 搜索页面的图片流程。测试页面与测试 PDF 使用样例资料。
 
@@ -34,7 +34,7 @@ npm run test:release
 独立校验现有压缩包可运行以下命令。
 
 ~~~powershell
-npm run package:verify -- release/eMAG-seller-toolkit-1.1.1-20261125.zip
+npm run package:verify -- release/具体包名.zip
 ~~~
 
 `npm run build` 仍用于开发及本地加载，正式交付使用 `npm run package`。版本号在 `package.json` 与 `manifest.json` 中保持一致。公开构建配置字段集中列于 `.env.example`，实际值放在 `.env.local`，模型密钥仅配置到服务器。

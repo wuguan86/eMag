@@ -114,22 +114,25 @@ try {
   assert.equal(png.toString('ascii', 37, 41), 'pHYs', 'PNG 应记录打印密度');
   assert.equal(png.readUInt32BE(41), 23622, 'PNG 应记录每米像素数');
   assert.equal(await popup.getByText('PNG 图片 已生成并发起下载。', { exact: true }).count(), 1, '图片下载应显示完成状态');
-  for (const code of ['0590123412348', 'LOT-2026', '']) {
+  for (const code of ['0590123412348', 'LOT-2026']) {
     await barcodeInput.fill(code);
     await popup.waitForFunction((barcode) => {
       const preview = document.querySelector('#gpsr-preview .gpsr-preview-paper svg');
       const texts = [...(preview?.querySelectorAll('text') ?? [])].map((text) => text.textContent);
-      const barcodeReady = barcode ? texts.includes(barcode) : !texts.some((text) => /^[0-9]{12,13}$/.test(text));
-      return preview && barcodeReady && !document.querySelector('.gpsr-export-bar button').disabled;
+      return texts.includes(barcode) && !document.querySelector('.gpsr-export-bar button').disabled;
     }, code);
     for (const format of ['pdf', 'png']) {
       const nextDownload = popup.waitForEvent('download');
       await popup.getByRole('button', { name: format === 'pdf' ? '一键下载热敏打印 PDF' : '下载 PNG 图片' }).click();
       const file = await nextDownload;
-      assert.equal(file.suggestedFilename(), `${code || 'gpsr-product-label'}.${format}`, '两种格式应保留前导零并兼容空商品码');
+      assert.equal(file.suggestedFilename(), `${code}.${format}`, '两种格式应保留商品码前导零并支持内部批次码');
       await file.saveAs(path.join(output, file.suggestedFilename()));
     }
   }
+  await barcodeInput.fill('');
+  await popup.locator('#gpsr-preview .preview-errors').getByText('请填写 EAN / UPC 商品码或内部批次码。', { exact: true }).waitFor();
+  assert.equal(await popup.getByRole('button', { name: '一键下载热敏打印 PDF' }).isDisabled(), true, '空商品码应阻止 PDF 导出');
+  assert.equal(await popup.getByRole('button', { name: '下载 PNG 图片' }).isDisabled(), true, '空商品码应阻止 PNG 导出');
   await barcodeInput.fill('753758108612');
   await popup.waitForFunction(async () => (await chrome.storage.local.get('emag:v1:gpsrLabel.draft'))['emag:v1:gpsrLabel.draft']?.value.ean13 === '753758108612');
 
