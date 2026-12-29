@@ -31,13 +31,20 @@ describe('利润计算新口径', () => {
     expect(findFbeOrderFee(20, 15, 1, 0.101)).toBe(3.6);
     expect(findFbeOrderFee(20, 15, 1, 0.3)).toBe(3.8);
     expect(findFbeOrderFee(20, 15, null, 0.2)).toBeNull();
-    expect(findFbeOrderFee(20, 15, 1, 90)).toBeNull();
+    expect(findFbeOrderMatch(20, 15, 1, 90)).toMatchObject({ plc: 'PLC-9', weightBandG: 90000 });
+    expect(findFbeOrderFee(20, 15, 1, 101)).toBeNull();
   });
 
   it('按排序后的尺寸与周长选 PLC 档并向上取整重量费率', () => {
     expect(findFbeOrderMatch(45, 34, 26, 0.25)).toMatchObject({ plc: 'PLC-5', weightBandG: 250, orderFeeRon: 5.5, removalFeeRon: 2.5, disposalFeeRon: 2.5 });
     expect(findFbeOrderMatch(45, 34, 26, 0.251)?.orderFeeRon).toBe(5.7);
     expect(findFbeOrderMatch(45.1, 34, 26, 0.25)).toMatchObject({ plc: 'PLC-6', weightBandG: 1000, orderFeeRon: 7 });
+  });
+
+  it('尺寸和重量跨档时选择同时满足条件且费用最低的 PLC', () => {
+    expect(findFbeOrderMatch(40, 20, 12, 20)).toMatchObject({
+      plc: 'PLC-6', weightBandG: 20000, orderFeeRon: 16.8,
+    });
   });
 
   it('按月份、库龄阶梯和体积估算仓储费', () => {

@@ -14,7 +14,7 @@ import { estimateStorageFeeRon } from '../config/fbeRates';
 
 const validMode = (value: unknown): value is ProfitSettings['shippingMode'] => value === 'fixed' || value === 'weight' || value === 'volume';
 const positive = (value: unknown): value is number => isNonnegative(value) && value > 0;
-const validNaturalMonth = (value: unknown): value is number => Number.isInteger(value) && Number(value) >= 1 && Number(value) <= 12;
+const validStorageMonth = (value: unknown): value is number | null => value === null || (Number.isInteger(value) && Number(value) >= 1 && Number(value) <= 12);
 const percentage = (value: unknown): value is number => isNonnegative(value) && value <= 100;
 const rate = (value: unknown): value is number => isNonnegative(value) && value <= 1;
 const nullableRate = (value: unknown): value is number | null => value === null || rate(value);
@@ -31,7 +31,7 @@ export function ProfitCalculator({ product, suggestedSalePrice = null }: { produ
   const [storageFeeManual, setStorageFeeManual, storageFeeManualLoading] = useLocalValue<boolean | null>(
     'profit.storageFeeManual', null, (value): value is boolean | null => value === null || typeof value === 'boolean',
   );
-  const [storageMonth, setStorageMonth] = useLocalValue('profit.storageNaturalMonth', new Date().getMonth() + 1, validNaturalMonth);
+  const [selectedStorageMonth, setSelectedStorageMonth] = useLocalValue('profit.storageNaturalMonth', null, validStorageMonth);
   const [storageAgeDays, setStorageAgeDays] = useLocalValue<number | null>('profit.storageAgeDays', 30, (value): value is number | null => value === null || (Number.isInteger(value) && Number(value) >= 0));
   const [geniusEnabled, setGeniusEnabled] = useLocalValue('profit.geniusEnabled', true, (value): value is boolean => typeof value === 'boolean');
   const [geniusFeeRon, setGeniusFeeRon] = useLocalValue('profit.geniusFeeRon', 3, isNonnegative);
@@ -43,6 +43,7 @@ export function ProfitCalculator({ product, suggestedSalePrice = null }: { produ
   const [weightKg, setWeightKg] = useLocalValue<number | null>('profit.weightKg', null, isNullableNonnegative);
   const [productCount, setProductCount] = useLocalValue('profit.productCount', 1, (value): value is number => Number.isInteger(value) && (value as number) > 0);
   const [ratePerKg, setRatePerKg] = useLocalValue<number | null>('profit.ratePerKg', null, isNullableNonnegative);
+  const [ratePerM3, setRatePerM3] = useLocalValue<number | null>('profit.ratePerM3', null, isNullableNonnegative);
   const [procurementRmb, setProcurementRmb] = useLocalValue<number | null>(product ? `cost.${product.productId}` : 'profit.manualProcurementRmb', null, isNullableNonnegative);
   const [manualSalePriceRon, setManualSalePriceRon] = useLocalValue<number | null>('profit.manualSalePriceRon', null, isNullableNonnegative);
   const [saleOverride, setSaleOverride] = useState<number | null>(suggestedSalePrice);
@@ -54,6 +55,8 @@ export function ProfitCalculator({ product, suggestedSalePrice = null }: { produ
   const voucherPriceRon = resolveVoucherPriceRon(product?.priceRon ?? manualVoucherBase, product?.voucher ?? null);
   const onFbeEstimate = useCallback((fee: number | null) => { if (fee !== null) setFbeFee(fee); }, [setFbeFee]);
   const onVolumeEstimate = useCallback((volume: number | null) => setPackageVolumeM3(volume), []);
+  // 兼容已保存的自然月，未手动选择时按系统当前月份匹配季节。
+  const storageMonth = selectedStorageMonth ?? new Date().getMonth() + 1;
   const storageEstimate = estimateStorageFeeRon(packageVolumeM3, storageAgeDays, storageMonth);
   const storageEstimateHint = packageVolumeM3 === null ? '填写商品包装尺寸后自动估算体积与仓储费'
     : `单件体积 ${(packageVolumeM3 * 1_000_000).toLocaleString('zh-CN', { maximumFractionDigits: 0 })} cm³ · 每批入仓前 30 天免仓储费，超 30 天开始计费`;
@@ -64,9 +67,13 @@ export function ProfitCalculator({ product, suggestedSalePrice = null }: { produ
   useEffect(() => {
     if (storageFeeManual === false && storageEstimate !== null) setStorageFeeRon(storageEstimate);
   }, [storageEstimate, storageFeeManual, setStorageFeeRon]);
-  const invalidCost = Object.entries(invalid).some(([key, value]) => value && (key !== 'weight' || shippingMode === 'weight'));
-  const result = invalidCost ? null : calculateProfit({ priceRon, procurementRmb, exchangeRate, vatRate, commissionRate, shippingMode,
-    shippingRmb, weightKg, productCount, ratePerKg, market, fulfillmentMode: 'fbe', localFeeRon: fbeFee, returnLossRate, settlementLossRate,
+  const activeShippingFields = shippingMode === 'weight' ? ['weight', 'quantity', 'rate']
+    : shippingMode === 'volume' ? ['volumeRate'] : ['fixedShipping'];
+  const invalidCost = Object.entries(invalid).some(([key, value]) => value && (key === 'cost' || key === 'sale' || activeShippingFields.includes(key)));
+  const volumeShippingRmb = packageVolumeM3 !== null && ratePerM3 !== null ? packageVolumeM3 * ratePerM3 : 0;
+  const calculatedShippingRmb = shippingMode === 'volume' ? volumeShippingRmb : shippingRmb;
+  const result = invalidCost || (shippingMode === 'volume' && ratePerM3 === null) ? null : calculateProfit({ priceRon, procurementRmb, exchangeRate, vatRate, commissionRate, shippingMode,
+    shippingRmb: calculatedShippingRmb, weightKg, productCount, ratePerKg, market, fulfillmentMode: 'fbe', localFeeRon: fbeFee, returnLossRate, settlementLossRate,
     adRate, geniusEnabled, geniusFeeRon, storageFeeRon });
   const singleItemWeightKg = weightKg === null ? null : weightKg / productCount;
   const validity = (key: string) => (valid: boolean) => setInvalid((current) => ({ ...current, [key]: !valid }));
@@ -88,18 +95,32 @@ export function ProfitCalculator({ product, suggestedSalePrice = null }: { produ
       {product?.voucher && <div className="voucher-promotion"><div className="voucher-summary"><span className="badge voucher-discount">{formatVoucherSummary(product.voucher)}</span><span className="voucher-source" role="img" aria-label="促销券原文" title={product.voucher.label}>?</span></div><div className="voucher-actions">{voucherPriceRon !== null ? <><strong>{product.voucher.discountedPriceRon === voucherPriceRon ? '页面券后价' : '预估券后价'} {round2(voucherPriceRon).toFixed(2)} RON</strong><button className="voucher-apply" type="button" onClick={() => applySalePrice(voucherPriceRon)}>按券后价试算</button></> : <span className="muted">请在商品页核对优惠条件。</span>}</div></div>}
     </div></div>
     <div className="profit-group"><h3>模块 ① 头程费用</h3><div className="form-grid"><div className="field"><label htmlFor="shipping-mode">头程计费</label><select id="shipping-mode" value={shippingMode} onChange={(event) => setShippingMode(event.target.value as ProfitSettings['shippingMode'])}><option value="weight">按重量</option><option value="volume">按体积</option><option value="fixed">一口价</option></select></div>
-      <NumberField label="计费重量（总重）" value={weightKg} suffix="kg" positive allowEmpty onCommit={setWeightKg} onValidity={validity('weight')}/>
-      <NumberField label="商品个数" value={productCount} positive integer onCommit={(value) => { if (value !== null) setProductCount(value); }} onValidity={validity('quantity')}/>
-      {shippingMode === 'weight' ? <NumberField label="每公斤运费" value={ratePerKg} suffix="RMB/kg" allowEmpty onCommit={setRatePerKg} onValidity={validity('rate')}/>
-        : <NumberField label={shippingMode === 'volume' ? '体积运费' : '单件运费'} value={shippingRmb} suffix="RMB" onCommit={(value) => { if (value !== null) setShippingRmb(value); }} onValidity={validity('shipping')}/>}
-      <div className="field"><label>单件头程</label><output className="profit-output">{shippingMode === 'weight' && weightKg !== null && ratePerKg !== null ? `${round2(weightKg * ratePerKg / productCount).toFixed(2)} RMB` : shippingMode !== 'weight' ? `${round2(shippingRmb).toFixed(2)} RMB` : '—'}</output></div>
+      {shippingMode === 'weight' && <>
+        <NumberField label="计费重量（总重）" value={weightKg} suffix="kg" positive allowEmpty onCommit={setWeightKg} onValidity={validity('weight')}/>
+        <NumberField label="商品个数" value={productCount} positive integer onCommit={(value) => { if (value !== null) setProductCount(value); }} onValidity={validity('quantity')}/>
+        <NumberField label="每公斤运费" value={ratePerKg} suffix="RMB/kg" allowEmpty onCommit={setRatePerKg} onValidity={validity('rate')}/>
+      </>}
+      {shippingMode === 'volume' && <>
+        <NumberField label="每立方米运费" value={ratePerM3} suffix="RMB/m³" allowEmpty onCommit={setRatePerM3} onValidity={validity('volumeRate')}/>
+        <div className="field"><label>单件体积</label><output className="profit-output">{packageVolumeM3 === null ? '—' : `${(packageVolumeM3 * 1_000_000).toLocaleString('zh-CN', { maximumFractionDigits: 2 })} cm³（${packageVolumeM3.toLocaleString('zh-CN', { maximumFractionDigits: 6 })} m³）`}</output>
+          {packageVolumeM3 === null && <p className="helper" role="status">请在模块②输入包装尺寸</p>}</div>
+      </>}
+      {shippingMode === 'fixed' && <NumberField label="单件头程金额" value={shippingRmb} suffix="RMB" onCommit={(value) => { if (value !== null) setShippingRmb(value); }} onValidity={validity('fixedShipping')}/>}
+      {shippingMode !== 'volume' && <div className="field"><label>单件头程</label><output className="profit-output">{shippingMode === 'weight' && weightKg !== null && ratePerKg !== null ? `${round2(weightKg * ratePerKg / productCount).toFixed(2)} RMB` : shippingMode === 'fixed' ? `${round2(shippingRmb).toFixed(2)} RMB` : '—'}</output></div>}
+      {shippingMode === 'volume' && <div className="field"><label>单件头程</label><output className="profit-output">{`${round2(volumeShippingRmb).toFixed(2)} RMB`}</output></div>}
     </div></div>
     <div className="profit-group"><h3>模块 ② 尾程费用</h3><div className="form-grid">
       <NumberField label="FBE 配送费" value={fbeFee} suffix="RON" onCommit={(value) => { if (value !== null) setFbeFee(value); }} onValidity={validity('localFee')}/>
     </div><EasyboxFields key={product?.productId ?? 'manual'} productId={product?.productId ?? 'manual'} weightKg={invalid.weight || invalid.quantity ? null : singleItemWeightKg} onFbeEstimate={onFbeEstimate} onVolumeEstimate={onVolumeEstimate}/></div>
     <div className="profit-group"><h3>模块 ③ 仓库管理</h3><div className="form-grid">
-      <div className="field"><label htmlFor="storage-natural-month">自然月</label><select id="storage-natural-month" value={storageMonth} onChange={(event) => setStorageMonth(Number(event.target.value))}>{Array.from({ length: 12 }, (_, index) => index + 1).map((month) => <option key={month} value={month}>{month} 月</option>)}</select></div>
-      <NumberField label="预计库龄天数" value={storageAgeDays} suffix="天" allowEmpty integer onCommit={setStorageAgeDays} onValidity={validity('storageAge')}/>
+      <div className="field">
+        <label htmlFor="storage-season">仓储季节</label>
+        <select id="storage-season" value={storageMonth <= 9 ? 1 : 10} onChange={(event) => setSelectedStorageMonth(Number(event.target.value))}>
+          <option value={1}>淡季（1–9 月）</option>
+          <option value={10}>旺季（10–12 月）</option>
+        </select>
+      </div>
+      <NumberField label="预计在仓天数" value={storageAgeDays} suffix="天" allowEmpty integer onCommit={setStorageAgeDays} onValidity={validity('storageAge')}/>
       <div className="profit-full-row"><NumberField label="预计仓储费" value={storageFeeRon} suffix="RON" onCommit={(value) => { if (value !== null) { setStorageFeeRon(value); setStorageFeeManual(true); } }} onValidity={validity('storage')}/>
         <p className="helper storage-hint"><span>{storageEstimateHint}</span>
           {storageFeeManual && <><span className="storage-hint-separator">·</span><button className="text-button" type="button" onClick={() => setStorageFeeManual(false)}>恢复自动估算</button></>}

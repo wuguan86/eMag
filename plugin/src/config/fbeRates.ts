@@ -32,9 +32,16 @@ export function findFbeOrderMatch(lengthCm: number | null, widthCm: number | nul
   const [length, width, height] = [lengthCm!, widthCm!, heightCm!].map((value) => value * 10).sort((a, b) => b - a);
   const weightG = weightKg! * 1000;
   const girth = length + 2 * (width + height);
-  const band = fbeBands.find((entry) => length <= entry.length_mm && width <= entry.width_mm && height <= entry.height_mm && girth <= entry.girth_mm);
-  const weightTier = band?.weights.find(([weightLimit]) => weightG <= weightLimit);
-  if (!band || !weightTier) return null;
+  const candidates = fbeBands.flatMap((band) => {
+    if (length > band.length_mm || width > band.width_mm || height > band.height_mm || girth > band.girth_mm) return [];
+    const weightTier = band.weights.find(([weightLimit]) => weightG <= weightLimit);
+    return weightTier ? [{ band, weightTier }] : [];
+  });
+  candidates.sort((left, right) => left.weightTier[1] - right.weightTier[1]
+    || Number(left.band.plc.slice(4)) - Number(right.band.plc.slice(4)));
+  const match = candidates[0];
+  if (!match) return null;
+  const { band, weightTier } = match;
   return {
     plc: band.plc,
     weightBandG: weightTier[0],

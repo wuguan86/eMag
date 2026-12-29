@@ -252,20 +252,22 @@ describe('利润面板提交与校验', () => {
   });
 
   it('固定单件运费下也可用现有重量检测 Easybox，切换到重量运费后保留重量', () => {
-    const { container } = render(<ProfitCalculator product={{ ...product, productId: 'EASYBOXTEST' }}/>);
-    fireEvent.change(screen.getByLabelText('头程计费'), { target: { value: 'fixed' } });
+    render(<ProfitCalculator product={{ ...product, productId: 'EASYBOXTEST' }}/>);
+    const shippingMode = screen.getByLabelText('头程计费');
+    fireEvent.change(shippingMode, { target: { value: 'weight' } });
     commitNumber('采购成本', '30');
-    const profit = container.querySelector('.profit-result .result-value')!.textContent;
     expect(screen.getByText('填入单件重量和三边尺寸后自动测算 FBE 订单处理费')).toBeTruthy();
     commitNumber('长', '10');
     commitNumber('宽', '47');
     commitNumber('高', '44');
     commitNumber('计费重量（总重）', '20');
+    commitNumber('每公斤运费', '1');
     expect(screen.getByText(/可进 Easybox（小格）/)).toBeTruthy();
     const fbeHint = screen.getByText('FBE 参考 16.8 RON · PLC-6 / 20000 g 档').parentElement;
     expect(fbeHint?.textContent).toContain('档 · 取回');
-    expect(container.querySelector('.profit-result .result-value')!.textContent).not.toBe(profit);
-    fireEvent.change(screen.getByLabelText('头程计费'), { target: { value: 'weight' } });
+    fireEvent.change(shippingMode, { target: { value: 'fixed' } });
+    expect(screen.queryByLabelText('计费重量（总重）')).toBeNull();
+    fireEvent.change(shippingMode, { target: { value: 'weight' } });
     expect((screen.getByLabelText('计费重量（总重）') as HTMLInputElement).value).toBe('20');
     commitNumber('计费重量（总重）', '20.01');
     expect(screen.getByText(/超出 Easybox 最大规格或限重/)).toBeTruthy();
@@ -287,6 +289,34 @@ describe('利润面板提交与校验', () => {
     expect((screen.getByLabelText('FBE 配送费') as HTMLInputElement).value).toBe('5.4');
   });
 
+  it('切换头程计费时仅显示当前模式字段，体积运费读取模块②尺寸', () => {
+    render(<ProfitCalculator product={{ ...product, productId: 'VOLUMEFREIGHT' }}/>);
+    const mode = screen.getByLabelText('头程计费');
+    fireEvent.change(mode, { target: { value: 'fixed' } });
+    commitNumber('采购成本', '30');
+    expect(screen.getByLabelText('单件头程金额')).toBeTruthy();
+    fireEvent.change(mode, { target: { value: 'volume' } });
+    expect(screen.queryByLabelText('单件头程金额')).toBeNull();
+    expect(screen.queryByLabelText('计费重量（总重）')).toBeNull();
+    expect(screen.queryByLabelText('商品个数')).toBeNull();
+    expect(screen.getByLabelText('每立方米运费')).toBeTruthy();
+    expect(screen.getByText('请在模块②输入包装尺寸')).toBeTruthy();
+    commitNumber('每立方米运费', '1000');
+    expect(screen.getByText('单件头程').parentElement?.querySelector('output')?.textContent).toBe('0.00 RMB');
+    commitNumber('长', '10');
+    commitNumber('宽', '20');
+    commitNumber('高', '30');
+    expect(screen.getByText('单件体积').parentElement?.querySelector('output')?.textContent).toContain('6,000 cm³');
+    expect(screen.getByText('单件头程').parentElement?.querySelector('output')?.textContent).toBe('6.00 RMB');
+    expect(screen.getByText('运费 6.00 RMB')).toBeTruthy();
+    fireEvent.change(mode, { target: { value: 'fixed' } });
+    expect(screen.getByLabelText('单件头程金额')).toBeTruthy();
+    expect(screen.queryByLabelText('每立方米运费')).toBeNull();
+    fireEvent.change(mode, { target: { value: 'weight' } });
+    expect(screen.getByLabelText('每公斤运费')).toBeTruthy();
+    expect(screen.queryByLabelText('每立方米运费')).toBeNull();
+  });
+
   it('从 dataLayer 获取 Category Leaf ID 并匹配工作簿佣金', () => {
     const document = new DOMParser().parseFromString(`
       <h1 class="page-title">LCD display</h1>
@@ -299,19 +329,34 @@ describe('利润面板提交与校验', () => {
     expect((screen.getByLabelText('平台佣金率') as HTMLInputElement).value).toBe('10');
   });
 
-  it('库龄 15 天免仓储、45 天按季节费率自动估算且支持手动覆盖', () => {
+  it.each([
+    [9, '淡季（1–9 月）'],
+    [10, '旺季（10–12 月）'],
+  ])('未手动选择时，系统月份为 %i 月默认选中 %s', (month, expectedSeason) => {
+    vi.setSystemTime(new Date(2026, month - 1, 1));
+    try {
+      render(<ProfitCalculator product={product}/>);
+      const season = screen.getByLabelText<HTMLSelectElement>('仓储季节');
+      expect(Array.from(season.options, (option) => option.text)).toEqual(['淡季（1–9 月）', '旺季（10–12 月）']);
+      expect(season.selectedOptions[0]?.text).toBe(expectedSeason);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('在仓 15 天免仓储、45 天按季节费率自动估算且支持手动覆盖', () => {
     render(<ProfitCalculator product={{ ...product, productId: 'STORAGEAUTO' }}/>);
     commitNumber('长', '10');
     commitNumber('宽', '10');
     commitNumber('高', '10');
-    fireEvent.change(screen.getByLabelText('自然月'), { target: { value: '4' } });
-    fireEvent.change(screen.getByLabelText('预计库龄天数'), { target: { value: '15' } });
-    fireEvent.blur(screen.getByLabelText('预计库龄天数'));
+    fireEvent.change(screen.getByLabelText('仓储季节'), { target: { value: '1' } });
+    fireEvent.change(screen.getByLabelText('预计在仓天数'), { target: { value: '15' } });
+    fireEvent.blur(screen.getByLabelText('预计在仓天数'));
     expect((screen.getByLabelText('预计仓储费') as HTMLInputElement).value).toBe('0');
-    commitNumber('预计库龄天数', '45');
+    commitNumber('预计在仓天数', '45');
     expect((screen.getByLabelText('预计仓储费') as HTMLInputElement).value).toBe('0.02');
     commitNumber('预计仓储费', '0.9');
-    fireEvent.change(screen.getByLabelText('自然月'), { target: { value: '10' } });
+    fireEvent.change(screen.getByLabelText('仓储季节'), { target: { value: '10' } });
     expect((screen.getByLabelText('预计仓储费') as HTMLInputElement).value).toBe('0.9');
     fireEvent.click(screen.getByRole('button', { name: '恢复自动估算' }));
     expect((screen.getByLabelText('预计仓储费') as HTMLInputElement).value).toBe('0.03');
@@ -329,10 +374,10 @@ describe('利润面板提交与校验', () => {
     expect(screen.getByRole('group', { name: /商品包装尺寸/ })).toBeTruthy();
     expect(screen.queryByText(/小额订单附加费/)).toBeNull();
     expect(screen.queryByLabelText('小额订单门槛')).toBeNull();
-    expect(screen.getByLabelText('自然月')).toBeTruthy();
+    expect(screen.getByLabelText('仓储季节')).toBeTruthy();
     expect(screen.getByLabelText('预计仓储费')).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('自然月'), { target: { value: '4' } });
-    expect((screen.getByLabelText('自然月') as HTMLSelectElement).value).toBe('4');
+    fireEvent.change(screen.getByLabelText('仓储季节'), { target: { value: '1' } });
+    expect((screen.getByLabelText('仓储季节') as HTMLSelectElement).value).toBe('1');
     expect(screen.getByRole('heading', { name: '模块 ③ 仓库管理' })).toBeTruthy();
     expect(container.querySelector('.profit-result .result-value')).toBeTruthy();
   });
