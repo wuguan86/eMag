@@ -56,6 +56,7 @@ export interface ProfitSettings {
   productCount: number;
   ratePerKg: number | null;
   market: 'RO' | 'HU' | 'BG';
+  currency?: EmagCurrency;
   fulfillmentMode: 'fbm' | 'fbe';
   localFeeRon: number;
   settlementLossRate: number;
@@ -72,6 +73,7 @@ export interface ProfitInput extends ProfitSettings {
 }
 
 export interface ProfitResult {
+  currency: EmagCurrency;
   netProfitRmb: number;
   netProfitRon: number;
   marginPercent: number;

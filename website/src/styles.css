@@ -75,8 +75,7 @@ nav :is([aria-current], a:hover, button:hover), footer a:hover, .offline:hover {
 .zoom { cursor: zoom-in; background: #edf3fc; border: 1px solid #cbd9ee; box-shadow: 0 14px 36px #19376814; }
 .demo .zoom { background: white; box-shadow: 0 24px 55px -18px #163e8044; }
 .zoom img { width: 100%; height: 100%; display: block; object-fit: cover; object-position: top; transition: opacity .3s; }
-.zoom:disabled img, .zoom:disabled span { opacity: 0; }
-.zoom:disabled { animation: loading 1s infinite alternate; }
+.zoom:disabled span { opacity: 0; }
 .retry { background: white; color: var(--blue); }
 .zoom span { position: absolute; right: 12px; top: 12px; display: grid; place-items: center; width: 35px; height: 35px; background: #10294de6; color: white; border-radius: 7px; }
 .zoom:hover span { background: var(--blue); }
@@ -98,10 +97,10 @@ nav :is([aria-current], a:hover, button:hover), footer a:hover, .offline:hover {
 
 .calculator, .guide, .faq { padding-block: clamp(64px, 6vw, 100px); }
 .calculator { background: #eef5ff; }
-.calculation { display: grid; grid-template-columns: 56% 38%; gap: 6%; margin-top: 36px; align-items: center; }
-.fields { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
-.fields label { font-size: 15px; font-weight: 600; min-width: 0; }
-.fields span, select {
+.calculation { display: grid; grid-template-columns: 56% 38%; gap: 6%; margin-top: 36px; align-items: start; }
+.fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.fields label { display: flex; flex-direction: column; justify-content: space-between; font-size: 15px; font-weight: 600; min-width: 0; }
+.fields :is(span, select) {
   display: flex; align-items: center; width: 100%; height: 48px; padding-inline: 14px;
   background: white; border: 1px solid #bbcde4; border-radius: 7px; margin-top: 8px; font-weight: 400;
 }
@@ -115,6 +114,39 @@ nav :is([aria-current], a:hover, button:hover), footer a:hover, .offline:hover {
 .result strong { display: block; margin: 20px 0 12px; font-size: clamp(36px, 4vw, 56px); color: #008062; font-variant-numeric: tabular-nums; }
 .result .loss { color: #bd3939; }
 .result .button { margin-top: 24px; }
+.site-tools, .tool-intro { padding-block: 64px; }
+.tool-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 26px; }
+.tool-links a { display: flex; align-items: center; justify-content: space-between; padding: 16px; border: 1px solid var(--line); border-radius: 8px; background: #f8faff; color: #2059df; font-weight: 650; }
+.target-margin { display: grid; gap: 8px; margin-top: 18px; color: var(--muted); font-size: 14px; font-weight: 600; }
+.target-margin span { display: flex; align-items: center; gap: 8px; width: fit-content; min-height: 42px; padding: 0 12px; border: 1px solid var(--line); border-radius: 6px; color: var(--ink); }
+.target-margin input { width: 95px; border: 0; outline: 0; }
+.calculator-breakdown { margin-top: 18px; border-top: 1px solid var(--line); }
+.calculator-breakdown summary { min-height: 40px; gap: 8px; padding: 8px 10px; border-radius: 6px; }
+.calculator-breakdown summary:is(:hover, :focus-visible) { color: var(--blue); background: #eef5ff; }
+.calculator-breakdown .breakdown-arrow { flex: none; color: var(--blue); font-size: 22px; line-height: 1; }
+.calculator-breakdown .breakdown-arrow::before { content: '▸'; }
+.calculator-breakdown[open] .breakdown-arrow::before { content: '▾'; }
+.calculator-breakdown-content { display: grid; gap: 4px; padding: 4px 10px 10px; }
+.calculator-breakdown-content p { margin: 0; line-height: 1.5; }
+.profit-method { max-width: 860px; margin-top: 36px; }
+.profit-method p { margin-top: 8px; }
+.tool-page { min-height: 100vh; display: flex; flex-direction: column; }
+.tool-header { justify-content: space-between; }
+.tool-page > main { flex: 1; }
+.tool-intro { padding-bottom: 24px; }
+.tool-intro h1, .tool-article h1 { margin-top: 30px; font-size: clamp(31px, 4vw, 48px); line-height: 1.25; }
+.tool-intro > p:last-child, .tool-description { max-width: 760px; margin-top: 16px; }
+.tool-back { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); }
+.tool-article { max-width: 880px; padding-block: 46px 88px; }
+.tool-article > .eyebrow { margin-top: 38px; }
+.tool-article section { padding-block: 26px; border-bottom: 1px solid var(--line); }
+.tool-article h2 { font-size: 22px; }
+.tool-article section p { margin-top: 12px; }
+.tool-article > .button { margin-top: 30px; }
+.tool-questions details:first-of-type { margin-top: 10px; }
+.tool-questions details:last-child { border-bottom: none; }
+.tool-related { margin-top: 16px; }
+.tool-footer { display: flex; justify-content: center; padding: 23px; border-top: 1px solid var(--line); }
 
 .guide ol { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5%; list-style: none; padding: 0; margin: 44px 0 64px; }
 .guide li { border-top: 1px solid var(--line); }
@@ -142,7 +174,6 @@ footer { background: #f6f9fd; font-size: 14px; color: var(--muted); }
 .privacy-document { overflow-wrap: anywhere; }
 .privacy-permissions { table-layout: fixed; }
 @keyframes appear { from { opacity: 0; transform: translateY(12px); } }
-@keyframes loading { to { background-color: #d7e6fc; } }
 
 @media (max-width: 1080px) {
   .site-header { gap: 20px; }
@@ -165,6 +196,7 @@ footer { background: #f6f9fd; font-size: 14px; color: var(--muted); }
   .hero .actions, .meta { justify-content: center; }
   .meta { margin-top: 16px; }
   .calculation, .faq { grid-template-columns: 1fr; gap: 30px; }
+  .tool-links { grid-template-columns: 1fr; }
   .privacy-band { flex-wrap: wrap; gap: 14px; }
   .privacy-band .link { margin-left: 0; }
   .features .screenshot { aspect-ratio: 1.15; }
@@ -189,7 +221,7 @@ footer { background: #f6f9fd; font-size: 14px; color: var(--muted); }
   .features .screenshot { aspect-ratio: 1.5; }
   .features .screenshot[data-scene="insight"] { aspect-ratio: 2; }
   .fields { gap: 16px 10px; }
-  .fields span, select { padding-inline: 7px; font-size: 13px; }
+  .fields :is(span, select) { padding-inline: 7px; font-size: 13px; }
   .fields input { font-size: 16px; }
   .guide ol { grid-template-columns: 1fr; gap: 26px; margin: 30px 0; }
   .privacy-band { padding: 20px; }

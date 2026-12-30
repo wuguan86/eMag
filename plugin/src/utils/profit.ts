@@ -1,4 +1,5 @@
 import type { ProfitInput, ProfitResult, ProfitSettings } from '../types';
+import { marketCurrencies } from './emagMarket';
 
 export const round2 = (value: number) => Math.round((Number(value) + Number.EPSILON) * 100) / 100;
 
@@ -18,19 +19,24 @@ export function calculateReturnLossRmb(grossRevenueRmb: number, returnLossRate: 
   return grossRevenueRmb * returnLossRate;
 }
 
+export function profitCurrency(input: ProfitInput | ProfitSettings): ProfitSettings['currency'] {
+  return input.currency ?? marketCurrencies[input.market];
+}
+
 function calculateBreakEvenPriceRon(input: ProfitInput, costsRmb: number, returnLossRate: number): number | null {
-  const geniusFeeRon = input.geniusEnabled === false ? 0 : input.geniusFeeRon ?? 0;
-  const fixedRon = input.localFeeRon + (input.storageFeeRon ?? 0) + geniusFeeRon;
+  const geniusFeeLocal = input.geniusEnabled === false ? 0 : input.geniusFeeRon ?? 0;
+  const fixedLocal = input.localFeeRon + (input.storageFeeRon ?? 0) + geniusFeeLocal;
   // 预估净利润先将含税售价还原为不含税售价，再扣佣金和广告，随后按平台费后的净回款扣结汇损耗。
   const sellerProceedsFactor = (1 - input.commissionRate - (input.adRate ?? 0)) / (1 + input.vatRate);
   const netProfitFactor = sellerProceedsFactor * (1 - input.settlementLossRate) - returnLossRate;
   if (netProfitFactor <= 0) return null;
-  const fixedCostAfterSettlementRon = fixedRon * (1 - input.settlementLossRate);
-  const totalCostRon = costsRmb / input.exchangeRate;
-  return (totalCostRon + fixedCostAfterSettlementRon) / netProfitFactor;
+  const fixedCostAfterSettlementLocal = fixedLocal * (1 - input.settlementLossRate);
+  const totalCostLocal = costsRmb / input.exchangeRate;
+  return (totalCostLocal + fixedCostAfterSettlementLocal) / netProfitFactor;
 }
 
 export function calculateProfit(input: ProfitInput): ProfitResult | null {
+  const currency = profitCurrency(input)!;
   const returnLossRate = input.returnLossRate ?? 0.05;
   const adRate = input.adRate ?? 0;
   const geniusFeeRon = input.geniusEnabled === false ? 0 : (input.geniusFeeRon ?? 0);
@@ -48,26 +54,38 @@ export function calculateProfit(input: ProfitInput): ProfitResult | null {
   else if (input.shippingMode === 'volume') shippingRmb = input.shippingRmb;
   else return null;
 
-  const priceNetRON = input.priceRon / (1 + input.vatRate);
-  const commissionRon = priceNetRON * input.commissionRate;
-  const adFeeRon = priceNetRON * adRate;
-  const sellerProceedsRON = priceNetRON - commissionRon - adFeeRon - input.localFeeRon - storageFeeRon - geniusFeeRon;
-  const settlementLossRon = sellerProceedsRON > 0 ? sellerProceedsRON * input.settlementLossRate : 0;
-  const returnLossRon = input.priceRon * returnLossRate;
-  const calculatedNetProfitRmb = (sellerProceedsRON - settlementLossRon - returnLossRon) * input.exchangeRate - input.procurementRmb - shippingRmb;
+  const priceNetLocal = input.priceRon / (1 + input.vatRate);
+  const commissionLocal = priceNetLocal * input.commissionRate;
+  const adFeeLocal = priceNetLocal * adRate;
+  const sellerProceedsLocal = priceNetLocal - commissionLocal - adFeeLocal - input.localFeeRon - storageFeeRon - geniusFeeRon;
+  const settlementLossLocal = sellerProceedsLocal > 0 ? sellerProceedsLocal * input.settlementLossRate : 0;
+  const returnLossLocal = input.priceRon * returnLossRate;
+  const calculatedNetProfitRmb = (sellerProceedsLocal - settlementLossLocal - returnLossLocal) * input.exchangeRate - input.procurementRmb - shippingRmb;
   // 精确盈亏平衡解会受 IEEE-754 浮点误差影响，将接近零的残差归零，避免界面显示极小负数。
   const netProfitRmb = Math.abs(calculatedNetProfitRmb) < 1e-10 ? 0 : calculatedNetProfitRmb;
   const netProfitRon = netProfitRmb / input.exchangeRate;
   const marginPercent = netProfitRmb / (input.priceRon * input.exchangeRate) * 100;
-  const grossMarginPercent = netProfitRmb / (priceNetRON * input.exchangeRate) * 100;
+  const grossMarginPercent = netProfitRmb / (priceNetLocal * input.exchangeRate) * 100;
   const costBasis = input.procurementRmb + shippingRmb + (input.localFeeRon + storageFeeRon + geniusFeeRon) * input.exchangeRate;
   const roiPercent = costBasis > 0 ? netProfitRmb / costBasis * 100 : null;
-  const settlementLossRmb = settlementLossRon * input.exchangeRate;
-  const returnLossRmb = returnLossRon * input.exchangeRate;
+  const settlementLossRmb = settlementLossLocal * input.exchangeRate;
+  const returnLossRmb = returnLossLocal * input.exchangeRate;
   if (![shippingRmb, netProfitRmb, netProfitRon, marginPercent, grossMarginPercent, settlementLossRmb, returnLossRmb, roiPercent ?? 0].every(Number.isFinite)) return null;
   const breakEvenPriceRon = calculateBreakEvenPriceRon(input, input.procurementRmb + shippingRmb, returnLossRate);
-  return { netProfitRmb, netProfitRon, marginPercent, grossMarginPercent, roiPercent, breakEvenPriceRon, shippingRmb,
-    vatRon: input.priceRon - priceNetRON, commissionRon, localFeeRon: input.localFeeRon,
-    adFeeRon, geniusFeeRon, storageFeeRon, clearanceFeeRon: 0, returnLossRmb, settlementLossRmb, netRemittanceRmb: sellerProceedsRON * input.exchangeRate,
+  return { currency, netProfitRmb, netProfitRon: netProfitRmb / input.exchangeRate, marginPercent, grossMarginPercent, roiPercent, breakEvenPriceRon, shippingRmb,
+    vatRon: input.priceRon - priceNetLocal, commissionRon: commissionLocal, localFeeRon: input.localFeeRon,
+    adFeeRon: adFeeLocal, geniusFeeRon, storageFeeRon, clearanceFeeRon: 0, returnLossRmb, settlementLossRmb, netRemittanceRmb: sellerProceedsLocal * input.exchangeRate,
     status: netProfitRmb < 0 ? 'loss' : marginPercent >= 20 ? 'high' : 'low' };
+}
+
+export function findMaximumProcurementRmb(input: ProfitInput, targetMarginRate: number): number | null {
+  if (!Number.isFinite(targetMarginRate) || targetMarginRate < 0 || targetMarginRate > 1) return null;
+  const resultWithoutProcurement = calculateProfit({ ...input, procurementRmb: 0 });
+  if (!resultWithoutProcurement) return null;
+  const targetProfitRmb = input.priceRon! * input.exchangeRate * targetMarginRate;
+  const maximumInRmb = resultWithoutProcurement.netProfitRmb - targetProfitRmb;
+  if (maximumInRmb < 0) return null;
+  const roundedMaximum = Math.floor((maximumInRmb + Number.EPSILON) * 100) / 100;
+  const candidate = { ...input, procurementRmb: roundedMaximum };
+  return (calculateProfit(candidate)?.marginPercent ?? -Infinity) + 1e-9 >= targetMarginRate * 100 ? roundedMaximum : null;
 }

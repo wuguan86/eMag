@@ -23,13 +23,35 @@ function sellerNameText(value: string | null | undefined): string | null {
   return cleanText(value)?.replace(/\s+\d(?:[.,]\d+)\s*(?:[★⭐]|(?:stele|stars?))?$/iu, '').trim() || null;
 }
 
-function domSeller(element: Element): string | null {
+const hungarianSellerLabel = /(?:^|\s)forgalmazza(?:\s+a\(z\))?\s*:\s*/iu;
+const hungarianDeliveryLabel = /kiszállítja\s*:\s*/iu;
+
+function precedingSellerText(element: Element, buyBox: Element | null): string {
+  // 商家链接外可能还有评分容器，允许向上定位标签，范围止于当前购买框。
+  for (let node: Element | null = element; node?.parentElement; node = node.parentElement) {
+    const siblings = [...node.parentElement.childNodes];
+    const text = siblings.slice(0, siblings.indexOf(node)).map((sibling) => sibling.textContent ?? '').join(' ').trim();
+    if (text || !buyBox || node.parentElement === buyBox) return text;
+  }
+  return '';
+}
+
+function domSeller(element: Element, isHungarian: boolean): string | null {
   const parent = element.parentElement;
-  const preceding = parent ? [...parent.childNodes].slice(0, [...parent.childNodes].indexOf(element)).map((node) => node.textContent ?? '').join(' ') : '';
-  const hasLeadingSellerContext = /(?:v[âa]ndut(?:[ăa])?|livrat)[^.!?]{0,60}\sde\s*:?\s*$/i.test(preceding.trim());
+  const preceding = precedingSellerText(element, isHungarian ? parent?.closest(buyBoxSelector) ?? null : null);
+  if (isHungarian && preceding.split(hungarianDeliveryLabel, 2)[1] === '') return null;
+  if (isHungarian && element.matches('a') && preceding.split(hungarianSellerLabel, 2)[1] === '') {
+    return sellerNameText(element.textContent);
+  }
+  const hasLeadingSellerContext = /(?:v[âa]ndut(?:[ăa])?|livrat)[^.!?]{0,60}\sde\s*:?\s*$/i.test(preceding);
   const context = element.closest('.product-seller, .seller-info')
     ?? (hasLeadingSellerContext && parent && !parent.matches('body, html') && (parent.textContent?.length ?? 0) < 500 ? parent : element);
   const text = cleanText(context.textContent);
+  if (isHungarian && text) {
+    const sellerText = text.split(hungarianSellerLabel, 2)[1];
+    if (sellerText !== undefined) return sellerNameText(sellerText.split(hungarianDeliveryLabel, 1)[0]);
+    if (hungarianDeliveryLabel.test(text)) return null;
+  }
   const explicit = element.getAttribute('data-seller-name');
   if (explicit) return sellerNameText(explicit);
   // 配送方可能同样是 eMAG；只截取罗马尼亚语“销售方”之后、配送说明之前的名称。
@@ -84,9 +106,9 @@ export function readProductSnapshot(document: Document, url: string) {
   const prices = findProductNodes(document, productSelectors.price, url).filter((node) => !offerKind(node));
   for (const node of prices) {
     const price = parseElementPrice(node, currency);
-    if (!price || (price.currency !== currency && !(market === 'BG' && price.currency === 'EUR'))) continue;
+    if (!price || (price.currency !== currency && !(market === 'BG' && price.currency === 'BGN'))) continue;
     setField('pagePrice', price, 'dom:price', [node, ...node.childNodes]);
-    // 利润试算采用 RON；外站本币仅用于商品展示。
+    // 利润试算直接使用页面币种，不转换本地商品价格。
     if (market === 'RO') setField('priceRon', price.amount, 'dom:price', evidence.pagePrice);
     if (!node.matches('meta, link') || node.closest(buyBoxSelector)) {
       const genius = readGenius(node);
@@ -94,8 +116,14 @@ export function readProductSnapshot(document: Document, url: string) {
     }
     break;
   }
-  for (const node of findProductNodes(document, productSelectors.seller, url)) {
-    if (!offerKind(node)) setField('sellerName', domSeller(node), 'dom:seller', [node, ...node.childNodes]);
+  const isHungarian = market === 'HU';
+  const sellerSelectors = isHungarian ? [productSelectors.vendorLink, ...productSelectors.seller] : productSelectors.seller;
+  for (const node of findProductNodes(document, sellerSelectors, url)) {
+    if (offerKind(node)) continue;
+    const sellerName = domSeller(node, isHungarian);
+    if (!sellerName) continue;
+    setField('sellerName', sellerName, 'dom:seller', [node, ...node.childNodes]);
+    break;
   }
   product.isEmagSeller = product.sellerName === null ? null : /^emag$/i.test(product.sellerName.trim());
   const offers = readProductOffers(document, url, product.pagePrice?.currency ?? currency, product.sellerName);

@@ -5,6 +5,7 @@ import { readProductOffers, sellerLabel } from '../src/utils/productOffers';
 import capturedOtherOffers from './fixtures/emag-other-offers.html?raw';
 
 const currentUrl = 'https://www.emag.ro/produs-curent/pd/ABC123/';
+const hungarianUrl = 'https://www.emag.hu/autos-fenyszoro-kapcsolo-modul-qipuneky-fenyerzekelo-automatikus-be-kikapcsolas-funkcio-muanyag-fekete-qp0090a/pd/DZ7Y8N3BM/';
 function parseMarkup(markup: string) {
   return parseProduct(new DOMParser().parseFromString(markup, 'text/html'), currentUrl);
 }
@@ -298,6 +299,34 @@ describe('当前商品解析', () => {
   it('兼容销售配送合并文案、无变音符号及冒号', () => {
     expect(parseMarkup('<div class="product-seller">Vândut și livrat de: <a>eMAG</a></div>').sellerName).toBe('eMAG');
     expect(parseMarkup('<div class="product-seller">Vandut de: <a>Partener</a> si livrat de: <a>eMAG</a></div>').sellerName).toBe('Partener');
+  });
+
+  it('从匈牙利站购买框的商家链接读取销售方及其主报价', () => {
+    const document = new DOMParser().parseFromString(`
+      <div class="product-page-pricing product-highlight">
+        <p class="product-new-price">9.676 Ft</p>
+        <div>Forgalmazza a(z): <span><a href="/qipunike/123/v?ref=see_vendor_page">Qipunike</a><span>3.9 ★</span></span></div>
+        <div>Kiszállítja: <a href="/emag/1/v?ref=see_vendor_page">eMAG</a> raktáron</div>
+      </div>`, 'text/html');
+    const product = parseProduct(document, hungarianUrl);
+    expect(product).toMatchObject({ productId: 'DZ7Y8N3BM', sellerName: 'Qipunike', isEmagSeller: false,
+      newOfferSellers: [{ name: 'Qipunike', sellerType: 'primary', price: { amount: 9676, currency: 'HUF' } }] });
+    expect(product.missingFields).not.toContain('sellerName');
+  });
+
+  it('识别匈牙利站销售方纯文本并排除评分和配送说明', () => {
+    const document = new DOMParser().parseFromString(
+      '<div class="product-seller">Forgalmazza a(z): Qipunike 3.9 ★ Kiszállítja: eMAG</div>', 'text/html');
+    expect(parseProduct(document, hungarianUrl).sellerName).toBe('Qipunike');
+  });
+
+  it('忽略匈牙利站复用卖家标记的配送方及推荐区商家链接', () => {
+    const document = new DOMParser().parseFromString(`
+      <div class="product-buy-box">
+        <div class="recommendations">Forgalmazza a(z): <a href="/other/123/v?ref=see_vendor_page">Other</a></div>
+        <div>Kiszállítja: <a class="seller-name" href="/emag/1/v?ref=see_vendor_page">eMAG</a></div>
+      </div>`, 'text/html');
+    expect(parseProduct(document, hungarianUrl).sellerName).toBeNull();
   });
 
   it('从销售方组织的语义名称提取名称', () => {

@@ -11,13 +11,13 @@ export function ProfitResultCard({ result }: { result: ProfitResult | null }) {
       <div className="result-top"><span><Calculator size={15}/>预估净利润</span><span className="badge">{result ? statusLabels[result.status] : '待完善'}</span></div>
       <div className="result-value">
         <span>{result ? round2(result.netProfitRmb).toFixed(2) : '—'} <small>RMB</small></span>
-        <span className="profit-ron">{amount(result?.netProfitRon, 'RON')}</span>
+        <span className="profit-ron">{amount(result?.netProfitRon, result?.currency ?? 'RON')}</span>
       </div>
       <div className="profit-metrics">
         <span>净利率（含税） {amount(result?.marginPercent, '%')}</span>
         <span>净利率（不含税） {amount(result?.grossMarginPercent, '%')}</span>
         <span>ROI {amount(result?.roiPercent, '%')}</span>
-        <span>盈亏平衡价 {result && result.breakEvenPriceRon === null ? '无可行价' : amount(result?.breakEvenPriceRon, 'RON')}</span>
+        <span>盈亏平衡价 {result && result.breakEvenPriceRon === null ? '无可行价' : amount(result?.breakEvenPriceRon, result?.currency ?? 'RON')}</span>
         <span>运费 {amount(result?.shippingRmb, 'RMB')}</span>
       </div>
     </div>

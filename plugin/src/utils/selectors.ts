@@ -15,6 +15,7 @@ export const productSelectors = {
   price: ['[data-test="main-price"]', '.product-highlight .product-new-price', '.product-new-price', '[data-current-price]', '[itemprop="price"]'],
   image: [mainImageSelector, '.product-pictures-gallery img', '#product-gallery img', '.product-gallery img', '[itemprop="image"]'],
   seller: ['.product-seller', '.seller-info', '[data-seller-name]', '[itemprop="seller"]', '.seller-name'],
+  vendorLink: `:is(${buyBoxSelector}) a:is([href*="/v?"], [href$="/v"])`,
   brand: ['.product-brand-link', '[data-brand-name]', '[itemprop="brand"]', '.product-brand', '.specifications-table tr', '#specifications tr', 'table tr'],
   breadcrumbs: ['.section-breadcrumbs ol.breadcrumb', 'ol.breadcrumb', 'nav[aria-label*="breadcrumb" i]', '[itemtype$="/BreadcrumbList"]'],
 } as const;

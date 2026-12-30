@@ -1,11 +1,14 @@
 import { strToU8, unzipSync, zipSync } from 'fflate';
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { createReleaseArchive, verifyReleaseArchive } from '../scripts/release/archive.mjs';
 
 function releaseFiles() {
+  const publicKey = 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA7GKBtaWiqVpK22fbfiP7ZGUEQ/JUckAuHwCmkNHR47WAnVDdcC62zDWvAiDH46yWmHV45vCT77no7U4qTdSqzgnt8toCrBzATqzJOK6Gn7kh5EMZ+K6RoqTd7vir09EmlhDuNSKZlgh8wKoxhNhldmqbc0dFTM1tZjIrhXuydnfVDpQfvc/UEoTdA9xUb+cqfKO4Cgv4Y6hhf+aRDJo6fepKUBYotv9jSEpXw0EKiM9rqril2z6OusyxwsU7ciXDZ5PvftP9r9GG6xVgSsY/Gd3ErBAZGVJHX1pFdjzSjxYIpCXrSqPHNA+zOgWunRQ1eHz7tWViFHbuH0UJN2fECwIDAQAB';
   return {
     'manifest.json': strToU8(JSON.stringify({
       manifest_version: 3, version: '1.1.2',
+      key: publicKey,
       background: { service_worker: 'worker.js', type: 'module' },
       side_panel: { default_path: 'popup.html' },
       icons: { 128: 'icons/icon128.png' },
@@ -25,6 +28,7 @@ function releaseFiles() {
 
 describe('发布包生成和校验', () => {
   it('把 Windows 分隔符统一为标准 ZIP 路径并保留根目录清单', () => {
+    expect(extensionIdFromManifest(releaseFiles())).toBe('fmmgoccclamilkekkclfbfkladoejdgm');
     const files = Object.fromEntries(Object.entries(releaseFiles()).map(([name, bytes]) => [name.replaceAll('/', String.fromCharCode(92)), bytes]));
     const bytes = createReleaseArchive(files, '1.1.2');
     const entries = unzipSync(bytes);
@@ -60,6 +64,14 @@ describe('发布包生成和校验', () => {
     expect(() => createReleaseArchive(files, '1.1.2')).toThrow(/本地|HTTPS/);
   });
 
+  it('拒绝会生成不同扩展 ID 的公钥', () => {
+    const files = releaseFiles();
+    const manifest = JSON.parse(new TextDecoder().decode(files['manifest.json']));
+    manifest.key = Buffer.from('different public key').toString('base64');
+    files['manifest.json'] = strToU8(JSON.stringify(manifest));
+    expect(() => createReleaseArchive(files, '1.1.2')).toThrow(/公钥/);
+  });
+
   it('实际 ZIP 校验拒绝 Windows 条目，避免绕过打包器', () => {
     const files = releaseFiles();
     files['icons' + String.fromCharCode(92) + 'icon128.png'] = files['icons/icon128.png'];
@@ -73,3 +85,9 @@ describe('发布包生成和校验', () => {
     expect(() => createReleaseArchive(files, '1.1.2')).toThrow(/missing/);
   });
 });
+
+function extensionIdFromManifest(files) {
+  const manifest = JSON.parse(new TextDecoder().decode(files['manifest.json']));
+  return [...createHash('sha256').update(Buffer.from(manifest.key, 'base64')).digest().subarray(0, 16)]
+    .map((byte) => String.fromCharCode(97 + (byte >> 4), 97 + (byte & 15))).join('');
+}

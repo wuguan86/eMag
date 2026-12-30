@@ -1,12 +1,26 @@
 import { describe, expect, it } from 'vitest';
 import { estimateStorageFeeRon, findFbeOrderFee, findFbeOrderMatch, volumeM3FromDimensions } from '../src/config/fbeRates';
-import { calculateProfit, defaultProfitSettings, round2 } from '../src/utils/profit';
+import { calculateProfit, defaultProfitSettings, findMaximumProcurementRmb, round2 } from '../src/utils/profit';
 
 const input = { ...defaultProfitSettings, priceRon: 100, procurementRmb: 50, shippingRmb: 10,
   fulfillmentMode: 'fbe' as const, localFeeRon: 5, storageFeeRon: 2, geniusEnabled: true,
   geniusFeeRon: 4, returnLossRate: 0.05, settlementLossRate: 0.01 };
 
 describe('利润计算新口径', () => {
+  it('使用选定站点币种计算收入，并按目标含税净利率反推最高采购价', () => {
+    const settings = { ...input, currency: 'HUF' as const, market: 'HU' as const, priceRon: 30000,
+      exchangeRate: 0.025, procurementRmb: 100, shippingRmb: 20, localFeeRon: 500, geniusEnabled: false };
+    const maximum = findMaximumProcurementRmb(settings, 0.2);
+    expect(maximum).not.toBeNull();
+    expect(calculateProfit({ ...settings, procurementRmb: maximum! })!.marginPercent).toBeGreaterThanOrEqual(20);
+    expect(calculateProfit({ ...settings, procurementRmb: maximum! + 0.01 })!.marginPercent).toBeLessThan(20);
+  });
+
+  it('兼容旧版 RON 设置，并区分 BG 默认币种与明确标注的历史 BGN', () => {
+    expect(calculateProfit(input)?.currency).toBe('RON');
+    expect(calculateProfit({ ...input, market: 'BG' })?.currency).toBe('EUR');
+    expect(calculateProfit({ ...input, market: 'BG', currency: 'EUR' })?.currency).toBe('EUR');
+  });
   it('佣金和广告按不含税售价计提，按指定顺序计算回款和净利润', () => {
     const result = calculateProfit({ ...input, commissionRate: 0.14, adRate: 0.03 })!;
     const netPrice = 100 / 1.21;

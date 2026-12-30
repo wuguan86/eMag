@@ -30,6 +30,7 @@ function OfflineInstallContent() {
     <p>优先通过 Chrome 应用商店安装，扩展可自动更新。离线包仅用于无法访问商店的网络环境，安装后不会自动更新。</p>
     <a className="offline-download" href={offlinePackage.href} download><Download size={15}/> 下载离线安装包</a>
     <p className="offline-version">版本：{offlinePackage.version} · 更新日期：{offlinePackage.updatedAt}</p>
+      <p>更新离线版本时，在同一个 Chrome 配置中重新加载原 extension 文件夹，再刷新 eMAG 商品页。新浏览器配置中的本地数据需重新设置。</p>
     <ol>{offlineSteps.map((step, index) => <li key={index}><span>{index + 1}</span>{step}</li>)}</ol>
   </div>;
 }
@@ -42,7 +43,7 @@ function OfflineInstallDialog({ dialogRef }: { dialogRef: React.RefObject<HTMLDi
 }
 
 const navigation = [
-  ['features', '产品功能'], ['calculator', '利润计算器'], ['workflow', '使用教程'], ['faq', '常见问题'],
+  ['features', '产品功能'], ['calculator', '利润计算器'], ['tools', '在线工具'], ['workflow', '使用教程'], ['faq', '常见问题'],
 ];
 
 function Brand({ onClick }: { onClick?: () => void }) {
@@ -141,7 +142,7 @@ function Footer() {
         <Brand/><a href={privacyPolicyHref}>隐私政策</a>
         <a href={'mailto:' + siteConfig.supportEmail}>{siteConfig.supportEmail}</a>
       </div>
-      <div className="legal"><span>© {new Date().getFullYear()} 四川润林寰宇贸易有限责任公司</span>
+      <div className="legal"><span>© {siteConfig.buildYear} 四川润林寰宇贸易有限责任公司</span>
         <span>本工具为独立第三方产品。eMAG 与 1688 商标归各自权利人所有。</span>
       </div>
     </div>
@@ -177,6 +178,15 @@ export function App() {
       </section>
       <Features/>
       <Calculator installUrl={installUrl}/>
+      <section id="tools" className="section-wrap site-tools">
+        <p className="eyebrow">卖家工具与资料</p><h2>按类目核对费用，准备合规标签</h2>
+        <div className="tool-links">
+          <a href="/tools/commission/">佣金试算与费率说明 <ArrowUpRight size={17}/></a>
+          <a href="/tools/fbe-calculator/">FBE 费用估算 <ArrowUpRight size={17}/></a>
+          <a href="/guides/gpsr/">GPSR 标签指南 <ArrowUpRight size={17}/></a>
+          <a href="/tools/profit-calculator/">打开独立利润计算器 <ArrowUpRight size={17}/></a>
+        </div>
+      </section>
       <Guide/>
       <FAQ onContact={openWechat}/>
       <section id="install">

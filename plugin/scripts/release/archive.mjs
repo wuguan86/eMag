@@ -1,10 +1,12 @@
 import { posix } from 'node:path';
+import { createHash } from 'node:crypto';
 import { strFromU8, unzipSync, zipSync } from 'fflate';
 
 const requiredFiles = [
   'manifest.json', 'privacy.html', 'THIRD_PARTY_NOTICES.html', 'THIRD_PARTY_NOTICES.txt',
   'licenses/Noto-OFL.txt', 'licenses/Droid-NOTICE.txt',
 ];
+const expectedExtensionId = 'fmmgoccclamilkekkclfbfkladoejdgm';
 
 function checkPath(name) {
   if (!name || name.includes('\\') || name.startsWith('/') || /^[a-z]:/i.test(name)
@@ -27,6 +29,10 @@ function validateFiles(files, expectedVersion) {
   const manifest = JSON.parse(strFromU8(files['manifest.json']));
   if (manifest.manifest_version !== 3) throw new Error('发布包必须使用 Manifest V3。');
   if (manifest.version !== expectedVersion) throw new Error('发布包版本与 package.json 不一致。');
+  if (typeof manifest.key !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(manifest.key)
+    || deriveExtensionId(manifest.key) !== expectedExtensionId) {
+    throw new Error('发布包必须包含有效的固定扩展 ID 公钥。');
+  }
 
   const hosts = [...(manifest.host_permissions ?? []), ...(manifest.optional_host_permissions ?? [])];
   for (const host of hosts) {
@@ -67,6 +73,12 @@ function validateFiles(files, expectedVersion) {
     }
   }
   return { version: manifest.version, entryCount: names.length };
+}
+
+function deriveExtensionId(publicKey) {
+  const keyBytes = new Uint8Array(Buffer.from(publicKey, 'base64'));
+  const digest = new Uint8Array(createHash('sha256').update(keyBytes).digest().subarray(0, 16));
+  return [...digest].map((byte) => String.fromCharCode('a'.charCodeAt(0) + (byte >> 4), 'a'.charCodeAt(0) + (byte & 15))).join('');
 }
 
 export function verifyReleaseArchive(bytes, expectedVersion) {

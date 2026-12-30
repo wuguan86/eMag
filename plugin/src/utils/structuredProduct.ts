@@ -79,7 +79,7 @@ export function structuredPrice(offer: JsonRecord | null, fallback: EmagCurrency
   if (!offer) return null;
   const rawCurrency = offer.priceCurrency;
   const currency: string = typeof rawCurrency === 'string' ? rawCurrency : fallback;
-  if (currency !== fallback && !(fallback === 'BGN' && currency === 'EUR')) return null;
+  if (currency !== fallback && !(fallback === 'EUR' && currency === 'BGN')) return null;
   if (typeof offer.price === 'number') return Number.isFinite(offer.price) && offer.price >= 0 ? { amount: offer.price, currency } : null;
   const price = typeof offer.price === 'string' ? parseEmagPrice(offer.price, currency) : null;
   return price?.currency === currency ? price : null;

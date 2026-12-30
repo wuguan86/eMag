@@ -62,6 +62,7 @@ describe('利润面板提交与校验', () => {
     const view = render(<ProfitCalculator product={{ ...product, productId: 'SITETEST' }}/>);
     fireEvent.change(screen.getByLabelText('VAT 参考站点'), { target: { value: 'HU' } });
     expect((screen.getByLabelText('VAT 税率') as HTMLInputElement).value).toBe('27');
+    expect(screen.getByLabelText('销售价').parentElement?.textContent).toContain('RON');
     const vat = screen.getByLabelText('VAT 税率');
     fireEvent.focus(vat); fireEvent.change(vat, { target: { value: '5' } }); fireEvent.blur(vat);
     view.rerender(<ProfitCalculator product={{ ...product, productId: 'SITETEST', title: '更新标题' }}/>);
@@ -200,11 +201,19 @@ describe('利润面板提交与校验', () => {
     expect(onApplyPrice).toHaveBeenCalledWith(1692.96);
   });
 
-  it.each([['bg', 'BG', '20'], ['hu', 'HU', '27']] as const)('在 .%s 使用对应 VAT 默认值，销售价仍以 RON 输入', (domain, market, rate) => {
+  it.each([['bg', 'BG', '20', 'EUR'], ['hu', 'HU', '27', 'HUF']] as const)('在 .%s 使用对应 VAT 默认值和站点本币', (domain, market, rate, currency) => {
     render(<ProfitCalculator product={{ ...product, productId: market, url: `https://www.emag.${domain}/test/pd/${market}/`, priceRon: null }}/>);
     expect((screen.getByLabelText('VAT 参考站点') as HTMLSelectElement).value).toBe(market);
     expect((screen.getByLabelText('VAT 税率') as HTMLInputElement).value).toBe(rate);
+    expect(screen.getByLabelText('销售价').parentElement?.textContent).toContain(currency);
     expect((screen.getByLabelText('销售价') as HTMLInputElement).value).toBe('');
+  });
+
+  it('保加利亚商品明确标注历史 BGN 时保留该币种', () => {
+    render(<ProfitCalculator product={{ ...product, productId: 'HISTORICALBGN', url: 'https://www.emag.bg/test/pd/HISTORICALBGN/',
+      priceRon: null, pagePrice: { amount: 149.25, currency: 'BGN' } }}/>);
+    expect((screen.getByLabelText('销售价') as HTMLInputElement).value).toBe('149.25');
+    expect(screen.getByLabelText('销售价').parentElement?.textContent).toContain('BGN');
   });
 
   it('异步加载 Voucher 时保留手填价，点击才应用且不会重复折扣', () => {

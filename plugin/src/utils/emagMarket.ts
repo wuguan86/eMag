@@ -1,6 +1,6 @@
 import type { EmagCurrency, ProfitSettings } from '../types';
 
-export const marketCurrencies = { RO: 'RON', BG: 'BGN', HU: 'HUF' } as const satisfies Record<ProfitSettings['market'], EmagCurrency>;
+export const marketCurrencies = { RO: 'RON', BG: 'EUR', HU: 'HUF' } as const satisfies Record<ProfitSettings['market'], EmagCurrency>;
 
 export function emagMarketFromUrl(url: string): ProfitSettings['market'] | null {
   try {

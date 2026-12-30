@@ -175,7 +175,7 @@ export function parseListing(document: Document, pageUrl: string, dictionary?: L
   const market = listingMarketFromUrl(pageUrl);
   if (!market) return [];
   // 保加利亚站无币种标识时按 EUR 展示，保留卡片明确标注的历史 BGN 价格。
-  const currency = market === 'BG' ? 'EUR' : marketCurrencies[market];
+  const currency = marketCurrencies[market];
   const grid = document.querySelector(resultGrid);
   const pageBrands = new Map<string, ListingBrand>([...readListingBrands(document, cardSelector)]
     .map(([key, name]) => [key, { name, count: null }]));

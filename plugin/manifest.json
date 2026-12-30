@@ -2,7 +2,8 @@
   "manifest_version": 3,
   "name": "eMAG 卖家工具箱",
   "description": "面向 eMAG 跨境卖家的商品透视、1688 图搜、利润试算和 GPSR 标签工具，支持商品品名提炼与翻译。",
-  "version": "1.1.3",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA7GKBtaWiqVpK22fbfiP7ZGUEQ/JUckAuHwCmkNHR47WAnVDdcC62zDWvAiDH46yWmHV45vCT77no7U4qTdSqzgnt8toCrBzATqzJOK6Gn7kh5EMZ+K6RoqTd7vir09EmlhDuNSKZlgh8wKoxhNhldmqbc0dFTM1tZjIrhXuydnfVDpQfvc/UEoTdA9xUb+cqfKO4Cgv4Y6hhf+aRDJo6fepKUBYotv9jSEpXw0EKiM9rqril2z6OusyxwsU7ciXDZ5PvftP9r9GG6xVgSsY/Gd3ErBAZGVJHX1pFdjzSjxYIpCXrSqPHNA+zOgWunRQ1eHz7tWViFHbuH0UJN2fECwIDAQAB",
+  "version": "1.2.0",
   "minimum_chrome_version": "120",
   "permissions": [
     "storage",

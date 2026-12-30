@@ -7,8 +7,9 @@ import { findFbeOrderMatch, volumeM3FromDimensions } from '../config/fbeRates';
 const compartmentLabels = { small: '小格', medium: '中格', large: '大格' };
 const toMillimeters = (centimeters: number | null) => centimeters === null ? null : centimeters * 10;
 
-export function EasyboxFields({ productId, weightKg, onFbeEstimate, onVolumeEstimate }: {
+export function EasyboxFields({ productId, weightKg, market = 'RO', onFbeEstimate, onVolumeEstimate }: {
   productId: string;
+  market?: 'RO' | 'HU' | 'BG';
   weightKg: number | null;
   onFbeEstimate: (fee: number | null) => void;
   onVolumeEstimate: (volumeM3: number | null) => void;
@@ -33,9 +34,9 @@ export function EasyboxFields({ productId, weightKg, onFbeEstimate, onVolumeEsti
   const packageInputComplete = !Object.values(invalid).some(Boolean)
     && [length, width, height, weightKg].every((value) => value !== null && Number.isFinite(value) && value > 0);
   useEffect(() => {
-    onFbeEstimate(fbeMatch?.orderFeeRon ?? null);
+    onFbeEstimate(market === 'RO' ? fbeMatch?.orderFeeRon ?? null : null);
     onVolumeEstimate(volumeM3);
-  }, [fbeMatch, volumeM3, onFbeEstimate, onVolumeEstimate]);
+  }, [fbeMatch, volumeM3, market, onFbeEstimate, onVolumeEstimate]);
   return <fieldset className="easybox-fields">
     <legend>商品包装尺寸 <span className="muted">· 选填</span></legend>
     <div className="easybox-dimensions">
@@ -48,7 +49,8 @@ export function EasyboxFields({ productId, weightKg, onFbeEstimate, onVolumeEsti
           : <span className="badge green">✅ 可进 Easybox（{compartmentLabels[fit]}）</span>}
     </div>
     <p className="helper fbe-estimate-note" role="status">
-      {packageInputComplete && fbeMatch ? <><span>FBE 参考 {fbeMatch.orderFeeRon} RON · {fbeMatch.plc} / {fbeMatch.weightBandG} g 档</span>{' · '}
+      {market !== 'RO' ? '当前站点 FBE 费率未核实，请手动填写费用'
+        : packageInputComplete && fbeMatch ? <><span>FBE 参考 {fbeMatch.orderFeeRon} RON · {fbeMatch.plc} / {fbeMatch.weightBandG} g 档</span>{' · '}
         <small title={`取回费 ${fbeMatch.removalFeeRon} RON，销毁费 ${fbeMatch.disposalFeeRon} RON`}>取回 {fbeMatch.removalFeeRon} RON · 销毁 {fbeMatch.disposalFeeRon} RON</small></>
         : packageInputComplete ? '未匹配 PLC-1～9 档位，请手动填写 FBE 配送费' : '填入单件重量和三边尺寸后自动测算 FBE 订单处理费'}
     </p>

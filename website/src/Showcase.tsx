@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check, Expand, X, ArrowRight } from 'lucide-react';
 
 const scenes = [
@@ -34,16 +34,23 @@ function Screenshot({ scene, hero = false }: { scene: Scene; hero?: boolean }) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [attempt, setAttempt] = useState(0);
   const dialog = useRef<HTMLDialogElement>(null);
+  const previewImage = useRef<HTMLImageElement>(null);
   const file = hero && scene.id === 'sourcing' ? 'hero-product.webp' : scene.file;
   const source = '/assets/previews/' + file;
   const alt = scene.label + '界面截图';
+
+  useEffect(() => {
+    // 预渲染的图片可能在 React 接管前已加载，接管时补查实际状态。
+    const image = previewImage.current;
+    if (image?.complete) setStatus(image.naturalWidth > 0 ? 'ready' : 'error');
+  }, [attempt]);
 
   return <div className="screenshot" data-scene={scene.id}>
     {status === 'error'
       ? <button className="retry" onClick={() => { setAttempt(attempt + 1); setStatus('loading'); }}>图片加载失败，点击重试</button>
       : <button className="zoom" disabled={status !== 'ready'} aria-label={'放大查看' + alt}
           onClick={() => dialog.current?.showModal()}>
-          <img key={attempt} src={source} alt={alt} loading={hero ? 'eager' : 'lazy'}
+          <img key={attempt} ref={previewImage} src={source} alt={alt} loading={hero ? 'eager' : 'lazy'}
             onLoad={() => setStatus('ready')} onError={() => setStatus('error')}/>
           <span><Expand size={18}/></span>
         </button>}
