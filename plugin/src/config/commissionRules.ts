@@ -1,9 +1,10 @@
-import runtimeConfig from './fbe-runtime.json';
+import romaniaCommissionConfig from './commission-ro.json';
 import { normalizeReference } from '../utils/productMetadata';
 
 interface RuntimeCategoryCommission {
   id: number;
-  levels: Array<string | null>;
+  name: string;
+  levels: string[];
   commission: number;
 }
 
@@ -13,21 +14,21 @@ interface CommissionMatch {
   categoryId: number | null;
 }
 
-const categoryCommissions = runtimeConfig.category_commissions as RuntimeCategoryCommission[];
+const categoryCommissions: RuntimeCategoryCommission[] = romaniaCommissionConfig.categories;
 const commissionById = new Map(categoryCommissions.map((entry) => [entry.id, entry]));
 const normalizedCategories = categoryCommissions.map((entry) => ({
   entry,
-  levels: entry.levels.map((level) => level ? normalizeReference(level) : null),
+  name: normalizeReference(entry.name),
+  levels: entry.levels.map(normalizeReference),
 }));
-
-function categoryLabel(levels: Array<string | null>) {
-  return [...levels].reverse().find((level) => level !== null) ?? null;
-}
 
 function matchBreadcrumbCategory(breadcrumbs: readonly string[] | null) {
   const normalizedBreadcrumbs = (breadcrumbs ?? []).map(normalizeReference);
   for (let breadcrumbIndex = normalizedBreadcrumbs.length - 1; breadcrumbIndex >= 0; breadcrumbIndex -= 1) {
     const normalizedBreadcrumb = normalizedBreadcrumbs[breadcrumbIndex];
+    // 新表的类目名可能与旧面包屑的上级同名，优先采用唯一的类目名，再用旧层级兼容商品页。
+    const namedMatches = normalizedCategories.filter(({ name }) => name === normalizedBreadcrumb);
+    if (namedMatches.length === 1) return namedMatches[0].entry;
     for (let levelIndex = 3; levelIndex >= 0; levelIndex -= 1) {
       const matches = normalizedCategories.filter(({ levels }) => levels[levelIndex] === normalizedBreadcrumb);
       if (!matches.length) continue;
@@ -52,8 +53,6 @@ export function matchCommission(breadcrumbs: readonly string[] | null, categoryL
   const byId = categoryLeafId === null ? null : commissionById.get(categoryLeafId) ?? null;
   const match = byId ?? matchBreadcrumbCategory(breadcrumbs);
   return match
-    ? { rate: match.commission, category: categoryLabel(match.levels), categoryId: match.id }
+    ? { rate: match.commission, category: match.name, categoryId: match.id }
     : { rate: 0.16, category: null, categoryId: null };
 }
-
-export const marketVatRates = { RO: 0.21, HU: 0.27, BG: 0.20 } as const;

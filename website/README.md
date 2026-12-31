@@ -2,7 +2,7 @@
 
 独立的静态站点，使用 Vite、React、TypeScript 和 Lucide。首页、隐私政策、独立利润计算器、佣金说明、FBE 指南和 GPSR 指南分别构建到对应的目录页，另生成 `sitemap.xml` 和 `robots.txt`。其中 `privacy.html` 是官网和 Chrome 商店共用的唯一完整公开政策，插件入口也直接打开此地址。网站不连接扩展后台或 GPSR API。
 
-官网的利润计算器在构建时直接引用同一仓库的 `plugin/src/utils/profit.ts`、`plugin/src/utils/emagMarket.ts` 和 `plugin/src/config/commissionRules.ts`。本地开发和构建请保留相邻的 `plugin/src` 目录。RO 使用 RON，BG 使用 EUR，HU 使用 HUF。采购与头程以人民币输入，每单位当地货币对应人民币的汇率由卖家填写。费率、VAT 和结算口径须对照真实合同和最新资料核对。输入仅用于当前浏览器的本地计算。
+官网的利润计算器在构建时直接引用同一仓库的 `plugin/src/utils/profit.ts` 和 `plugin/src/utils/emagMarket.ts`。本地开发和构建请保留相邻的 `plugin/src` 目录。RO 使用 RON，BG 使用 EUR，HU 使用 HUF。采购与头程以人民币输入，每单位当地货币对应人民币的汇率由卖家填写。费率、VAT 和结算口径须对照真实合同和最新资料核对。输入仅用于当前浏览器的本地计算。
 
 ## 本地开发
 

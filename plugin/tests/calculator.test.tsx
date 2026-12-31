@@ -71,22 +71,22 @@ describe('利润面板提交与校验', () => {
   });
 
   it('按类目匹配佣金，手调不受异步类目变化影响，支持恢复自动', () => {
-    const current = { ...product, productId: 'COMMISSIONTEST', categoryLeafId: 49, breadcrumbs: ['Fashion', 'Ghete barbati'] };
+    const current = { ...product, productId: 'COMMISSIONTEST', categoryLeafId: 1407, breadcrumbs: ['Fashion', 'Ghete barbati'] };
     const view = render(<ProfitCalculator product={current}/>);
-    expect((screen.getByLabelText('平台佣金率') as HTMLInputElement).value).toBe('10');
-    expect(screen.getByText(/已匹配参考佣金 10%（可按合同修改）/)).toBeTruthy();
+    expect((screen.getByLabelText('平台佣金率') as HTMLInputElement).value).toBe('18');
+    expect(screen.getByText(/已匹配参考佣金 18%（可按合同修改）/)).toBeTruthy();
     const commission = screen.getByLabelText('平台佣金率');
     fireEvent.focus(commission); fireEvent.change(commission, { target: { value: '13' } }); fireEvent.blur(commission);
     view.rerender(<ProfitCalculator product={{ ...current, breadcrumbs: ['Telefoane mobile'] }}/>);
     expect((screen.getByLabelText('平台佣金率') as HTMLInputElement).value).toBe('13');
     fireEvent.click(screen.getByRole('button', { name: '恢复类目匹配' }));
-    expect((screen.getByLabelText('平台佣金率') as HTMLInputElement).value).toBe('10');
+    expect((screen.getByLabelText('平台佣金率') as HTMLInputElement).value).toBe('18');
   });
 
   it('没有 ID 或匹配类目时保留默认佣金并提示可按合同调整', () => {
     render(<ProfitCalculator product={{ ...product, productId: 'UNKNOWNCOMMISSION', breadcrumbs: ['Unknown'] }}/>);
     expect((screen.getByLabelText('平台佣金率') as HTMLInputElement).value).toBe('16');
-    expect(screen.getByText(/未匹配类目（eMAG 通常 7%–25%，请按合同调整）/)).toBeTruthy();
+    expect(screen.getByText(/未匹配罗马尼亚站类目，16% 仅作试算默认值/)).toBeTruthy();
   });
 
   it('展示品牌与自营风险，并通过最低报价回调提供试算售价', () => {
@@ -202,11 +202,12 @@ describe('利润面板提交与校验', () => {
   });
 
   it.each([['bg', 'BG', '20', 'EUR'], ['hu', 'HU', '27', 'HUF']] as const)('在 .%s 使用对应 VAT 默认值和站点本币', (domain, market, rate, currency) => {
-    render(<ProfitCalculator product={{ ...product, productId: market, url: `https://www.emag.${domain}/test/pd/${market}/`, priceRon: null }}/>);
+    render(<ProfitCalculator product={{ ...product, productId: market, url: `https://www.emag.${domain}/test/pd/${market}/`, priceRon: null, categoryLeafId: 1407 }}/>);
     expect((screen.getByLabelText('VAT 参考站点') as HTMLSelectElement).value).toBe(market);
     expect((screen.getByLabelText('VAT 税率') as HTMLInputElement).value).toBe(rate);
     expect(screen.getByLabelText('销售价').parentElement?.textContent).toContain(currency);
     expect((screen.getByLabelText('销售价') as HTMLInputElement).value).toBe('');
+    expect((screen.getByLabelText('平台佣金率') as HTMLInputElement).value).toBe('16');
   });
 
   it('保加利亚商品明确标注历史 BGN 时保留该币种', () => {

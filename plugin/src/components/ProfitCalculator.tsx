@@ -31,8 +31,8 @@ export function ProfitCalculator({ product, suggestedSalePrice = null }: { produ
   const [commissionOverride, setCommissionOverride] = useLocalValue<number | null>(product
     ? calculationMarket === 'RO' ? `commission.${product.productId}` : `commission.${productKey}`
     : 'profit.manualCommissionRate', null, nullableRate);
-  const matchedCommission = matchCommission(product?.breadcrumbs ?? null, product?.categoryLeafId ?? null);
-  const commissionRate = commissionOverride ?? (calculationMarket === 'RO' ? matchedCommission.rate : 0.16);
+  const matchedCommission = calculationMarket === 'RO' ? matchCommission(product?.breadcrumbs ?? null, product?.categoryLeafId ?? null) : null;
+  const commissionRate = commissionOverride ?? matchedCommission?.rate ?? defaultProfitSettings.commissionRate;
   const [fbeFee, setFbeFee] = useLocalValue(currency === 'RON' ? 'profit.fbeLocalFeeRon' : `profit.${currency}.fbeLocalFee`, currency === 'RON' ? 15 : 0, isNonnegative);
   const [storageFeeRon, setStorageFeeRon, storageFeeLoading] = useLocalValue(currency === 'RON' ? 'profit.storageFeeRon' : `profit.${currency}.storageFee`, 0, isNonnegative);
   const [storageFeeManual, setStorageFeeManual, storageFeeManualLoading] = useLocalValue<boolean | null>(
@@ -159,8 +159,8 @@ export function ProfitCalculator({ product, suggestedSalePrice = null }: { produ
       <NumberField label="退货损耗率" value={round2(returnLossRate * 100)} suffix="%" max={100} onCommit={(value) => { if (value !== null) setReturnLossRate(value / 100); }} onValidity={validity('returnLoss')}/>
     </div>
       <p className="commission-hint">佣金与广告按不含税售价计提。结汇损耗按扣完平台费后的净回款估算，退货损耗按含税售价估算。{commissionOverride === null
-        ? calculationMarket !== 'RO' ? '该站点佣金目录适用性未核实，16% 仅作试算默认值，请按合同修改。'
-          : matchedCommission.categoryId !== null ? `已匹配参考佣金 ${round2(matchedCommission.rate * 100)}%（可按合同修改） · ${matchedCommission.category}` : '未匹配类目（eMAG 通常 7%–25%，请按合同调整）'
+        ? matchedCommission === null ? '该站点暂缺类目费率，16% 仅作试算默认值，请按合同修改。'
+          : matchedCommission.categoryId !== null ? `已匹配参考佣金 ${round2(matchedCommission.rate * 100)}%（可按合同修改） · ${matchedCommission.category}` : '未匹配罗马尼亚站类目，16% 仅作试算默认值，请按合同修改。'
         : <>当前佣金率为手动值 <button className="text-button" type="button" onClick={() => setCommissionOverride(null)}>恢复类目匹配</button></>}</p>
     </div>
     {result && <details className="formula"><summary onClick={() => setBreakdownOpen((open) => !open)}>{breakdownOpen ? '收起费用明细' : '查看费用明细'}</summary><dl className="profit-breakdown">

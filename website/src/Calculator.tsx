@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { ArrowUpRight, RotateCcw } from 'lucide-react';
 import { calculateProfit, defaultProfitSettings, findMaximumProcurementRmb, round2 } from '../../plugin/src/utils/profit';
-import { marketVatRates } from '../../plugin/src/config/commissionRules';
-import { marketCurrencies } from '../../plugin/src/utils/emagMarket';
+import { marketCurrencies, marketVatRates } from '../../plugin/src/utils/emagMarket';
 
 type Market = keyof typeof marketVatRates;
 const defaultLossRates = { returnLossRate: '5', settlementLossRate: String(round2(defaultProfitSettings.settlementLossRate * 100)) };

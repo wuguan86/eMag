@@ -1,7 +1,6 @@
-import { marketVatRates } from '../config/commissionRules';
 import { isNonnegative, useLocalValue } from '../storage/hooks';
 import type { ProfitSettings } from '../types';
-import { emagMarketFromUrl } from '../utils/emagMarket';
+import { emagMarketFromUrl, marketVatRates } from '../utils/emagMarket';
 
 type Market = ProfitSettings['market'];
 type VatPreference = Pick<ProfitSettings, 'market' | 'vatRate'>;
