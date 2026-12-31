@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { RotateCcw } from 'lucide-react';
-import { amount, estimate, estimateShipping, initialFees, initialShipping, money, readTransfer, openProfit, type Change, type Fees, type FeeTool, type Market } from './fees';
+import { amount, estimate, estimateShipping, initialFees, initialShipping, money, readTransfer, openProfit, type Change, type FeeTool, type Market } from './fees';
 import { FeeResults, ProfitResults } from './FeeResults';
 import { calculateProfit, findMaximumProcurementRmb, minimumPrice } from '../../plugin/src/utils/profit';
 import { EditableFee, ProfitLogistics } from './ProfitLogistics';
@@ -12,19 +12,6 @@ const labels = {
   length: '包装长', width: '包装宽', height: '包装高', weight: '包装重量', days: '仓储天数',
   count: '商品个数', fbe: 'FBE 履约费', storage: '预计仓储费', genius: 'Genius 费用',
 };
-
-function Commission({ values, change, expanded }: { values: Fees; change: Change; expanded: boolean }) {
-  const [open, setOpen] = useState(expanded);
-  return <>
-    <div className="block-title"><h2>类目佣金</h2>
-      {values.market === 'RO' && <button className="link" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? '收起查询' : '查询类目'}</button>}
-    </div>
-    {open && values.market === 'RO' && <Suspense fallback={<p>正在加载本地费率表…</p>}>
-      <CategoryPicker change={patch => { change(patch); setOpen(false); }}/>
-    </Suspense>}
-    <p>{values.category || '手动费率 · 请按商家合同核对'} · 按不含税售价计算</p>
-  </>;
-}
 
 function StorageDates({ change }: { change: Change }) {
   const [entry, setEntry] = useState('');
@@ -121,13 +108,13 @@ export function FeeWorkspace({ tool }: { tool: FeeTool }) {
   }
 
   const dimensions = ro && (show('fbe') && values.autoFbe || show('storage') && values.autoStorage);
-  return <div className="work-area"><div className="section-wrap workspace">
+  return <div className={tool === 'commission' ? 'work-area commission-area' : 'work-area'}><div className="section-wrap workspace">
     <div className="editor" key={revision}>
       <section className="conditions-section">
         <div className="block-title"><h2>试算条件</h2><button className="link" onClick={() => reset(values.market)}><RotateCcw size={15}/>重置</button></div>
         <div className="market-tabs">{([['RO','罗马尼亚'],['BG','保加利亚'],['HU','匈牙利']] as const).map(([market, name]) =>
           <button key={market} aria-pressed={values.market === market} onClick={() => { if (values.market !== market) reset(market); }}>{name} {market}</button>)}</div>
-        <p>{ro ? 'RO 内置参考费率，预填数字为示例。切换站点会重置输入。' : '请按合同手填当地费用，不套用 RO 档位。切换站点会重置输入。'}</p>
+        <p>{tool === 'commission' && !ro ? '暂仅内置 RO 参考表，BG / HU 请按商家合同手动填写' : ro ? 'RO 内置参考费率，预填数字为示例。切换站点会重置输入。' : '请按合同手填当地费用，不套用 RO 档位。切换站点会重置输入。'}</p>
         {profit && <><h2>目标利润反推</h2><div className="form-grid target-grid">{field('target','%')}
           <label>最高采购价<output>{money(profitResult ? findMaximumProcurementRmb(input, amount(values.target, 100) / 100) : null, 'RMB')}</output></label>
           <label>最低目标售价<output>{money(profitResult ? minimumPrice(input, values.autoGenius, amount(values.target, 100)) : null, currency)}</output></label></div></>}
@@ -135,15 +122,17 @@ export function FeeWorkspace({ tool }: { tool: FeeTool }) {
         <div className="form-grid">
           {(show('commission') || show('genius')) && field('price', currency)}
           {show('commission') && field('vat', '%')}
+          {tool === 'commission' && field('commission', '%')}
           {profit && field('procurement','RMB')}
           {(profit || tool === 'fbe') && field('exchange','RMB')}
         </div>
       </section>
       {profit && <ProfitLogistics values={values} change={change} result={result} field={field}
         shipping={shipping} freight={freight} updateShipping={patch => setShipping(current => ({ ...current, ...patch }))}/>}
-      {!profit && show('commission') && <section>
-        <Commission key={values.market} values={values} change={change} expanded={!profit}/>
-        <div className="form-grid">{field('commission','%')}{profit && field('ad','%')}</div>
+      {tool === 'commission' && ro && <section>
+        <Suspense fallback={<p>正在加载本地费率表…</p>}>
+          <CategoryPicker selected={values.category} change={change}/>
+        </Suspense>
       </section>}
       {!profit && dimensions && <section><h2>单件包装</h2>
         <div className="form-grid">{field('length','cm')}{field('width','cm')}{field('height','cm')}
@@ -166,7 +155,7 @@ export function FeeWorkspace({ tool }: { tool: FeeTool }) {
         {ro && values.autoStorage && <p>前 30 天免费。超出天数统一按所选月份和最终库龄估算，未跨季分段。</p>}
       </section>}
       {profit && <section className="module-section platform-section"><div className="block-title"><h2>模块 ④ 平台相关费用</h2>{ro && <button className="link" aria-expanded={categoryOpen} onClick={() => setCategoryOpen(open => !open)}>{categoryOpen ? '收起查询' : '查询类目'}</button>}</div>
-        {categoryOpen && ro && <Suspense fallback={<p>正在加载本地费率表…</p>}><CategoryPicker change={patch => { change(patch); setCategoryOpen(false); }}/></Suspense>}
+        {categoryOpen && ro && <Suspense fallback={<p>正在加载本地费率表…</p>}><CategoryPicker selected={values.category} change={patch => { change(patch); setCategoryOpen(false); }}/></Suspense>}
         <p>{values.category || '手动费率 · 请按商家合同核对'} · 按不含税售价计算</p>
         <div className="form-grid">{field('commission','%')}{field('ad','%')}</div>
         <div className="form-grid">
@@ -187,7 +176,7 @@ export function FeeWorkspace({ tool }: { tool: FeeTool }) {
     <aside className="inspector" aria-live="polite">
       {message && <p role="status">{message}</p>}
       {profit ? <ProfitResults values={values} input={input}/> : <>
-        <FeeResults tool={tool} values={values} result={result}/>
+        <FeeResults tool={tool} values={values} result={result} onClearCategory={() => change({ category: '' })}/>
         <button className="button button-primary" disabled={!Number.isFinite(result[tool]) ||
           (tool === 'storage' && !(Number.isSafeInteger(+values.count) && +values.count > 0)) ||
           (tool === 'genius' && !(input.priceRon > 0))} onClick={transfer}>带入利润计算器 →</button>

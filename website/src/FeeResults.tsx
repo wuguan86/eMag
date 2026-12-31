@@ -55,7 +55,7 @@ export function ProfitResults({ values, input }: { values: Fees; input: Estimate
     ['商品采购成本', lineAmount(input.procurementRmb / input.exchangeRate)], ['单件头程', lineAmount(result.shippingRmb / input.exchangeRate)],
     ['FBE 履约费', lineAmount(result.localFeeRon)], [`仓储费（${values.days} 天 · ${Number(values.month) <= 9 ? '淡季' : '旺季'}）`, lineAmount(result.storageFeeRon)],
     [`平台佣金（${values.commission}%）`, lineAmount(result.commissionRon)], [`广告费（${values.ad}%）`, lineAmount(result.adFeeRon)],
-    ['Genius 费用', lineAmount(result.geniusFeeRon)], [`结汇损耗率（${values.settlement}%）`, lineAmount(result.settlementLossRmb / input.exchangeRate)],
+    ['Genius 费用', lineAmount(result.geniusFeeRon)], [`结汇损耗（${values.settlement}%）`, lineAmount(result.settlementLossRmb / input.exchangeRate)],
     [`退货损耗（${values.returns}%）`, lineAmount(result.returnLossRmb / input.exchangeRate)],
     ['= 预估净利润', `${result.netProfitRmb >= 0 ? '+' : '−'}${Math.abs(result.netProfitRmb) < 0.005 ? '0.00' : Math.abs(result.netProfitRmb).toFixed(2)} RMB · ${result.netProfitRon >= 0 ? '+' : '−'}${Math.abs(result.netProfitRon) < 0.005 ? '0.00' : Math.abs(result.netProfitRon).toFixed(2)} ${input.currency}`],
   ];
@@ -94,7 +94,9 @@ export function ProfitResults({ values, input }: { values: Fees; input: Estimate
   </>;
 }
 
-export function FeeResults({ tool, values, result }: { tool: Exclude<FeeTool, 'profit'>; values: Fees; result: Estimate }) {
+export function FeeResults({ tool, values, result, onClearCategory }: {
+  tool: Exclude<FeeTool, 'profit'>; values: Fees; result: Estimate; onClearCategory: () => void;
+}) {
   const { currency, band, input, storageAt } = result;
   const local = (value: number) => money(value, currency);
   const count = amount(values.count);
@@ -108,7 +110,11 @@ export function FeeResults({ tool, values, result }: { tool: Exclude<FeeTool, 'p
     <strong className="total">{local(fee)}</strong>
     {!Number.isFinite(fee) && <p>请补全输入或按合同手动填写。</p>}
     {tool === 'commission' && <>
-      <p>{values.category || '手动费率'} · {values.commission || '—'}%</p>
+      <p className="commission-source">
+        {values.category ? '已选：' + values.category.split(' · #')[0] : '手动费率'} · {values.commission || '—'}%
+        {values.category && <button className="link" onClick={onClearCategory}>清除</button>}
+      </p>
+      <p>按不含税售价计提</p>
       <Breakdown rows={[[ '不含税售价', local(input.priceRon / (1 + input.vatRate)) ], ['扣佣后金额', local(input.priceRon / (1 + input.vatRate) - fee)]]}/>
     </>}
     {tool === 'fbe' && <>
