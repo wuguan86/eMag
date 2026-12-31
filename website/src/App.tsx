@@ -6,6 +6,7 @@ import { resolveInstallLink } from './installLink';
 import { privacyPolicyHref, siteConfig } from './siteConfig';
 import { WechatContactDialog, wechatDialogId } from './WechatContactDialog';
 import { Demo, Features } from './Showcase';
+import { ToolLinks } from './ToolLinks';
 import { Calculator } from './Calculator';
 
 const installUrl = resolveInstallLink(siteConfig.chromeStoreUrl)
@@ -43,7 +44,7 @@ function OfflineInstallDialog({ dialogRef }: { dialogRef: React.RefObject<HTMLDi
 }
 
 const navigation = [
-  ['features', '产品功能'], ['calculator', '利润计算器'], ['tools', '在线工具'], ['workflow', '使用教程'], ['faq', '常见问题'],
+  ['tools', '在线工具'], ['features', '插件功能'], ['calculator', '快速试算'], ['workflow', '使用教程'], ['faq', '常见问题'],
 ];
 
 function Brand({ onClick }: { onClick?: () => void }) {
@@ -113,7 +114,7 @@ const questions = [
   ['无法访问 Chrome 应用商店怎么办？', <OfflineInstallContent/>],
   ['使用前需要注册账号吗？', '工具箱无需注册。企业模板、标签草稿和常用参数保存在当前浏览器中。'],
   ['1688 图搜会上传什么？', '仅在你主动发起搜索后，插件才会把当前商品主图提交给 1688 图片搜索服务。图片不会发送至工具箱的品名服务。'],
-  ['利润试算和实际结算会有差异吗？', '会。请核对实际汇率、税率、合同佣金和履约费用。官网使用简化示例，插件中可进一步设置 Genius、广告、仓储和损耗等费用。'],
+  ['利润试算和实际结算会有差异吗？', '会。请核对实际汇率、税率、合同佣金和履约费用。首页使用简化示例，完整利润工具中可进一步设置 Genius、广告、仓储和损耗等费用。'],
   ['GPSR 标签可以直接作为合规结论吗？', '不能。工具箱帮助整理资料和生成标签草稿。请根据产品、适用法规及销售市场核对内容。'],
 ] as const;
 
@@ -162,11 +163,11 @@ export function App() {
           <div className="hero-copy">
             <p className="eyebrow">专为 eMAG 跨境卖家打造</p>
             <h1>eMAG <span>卖家工具箱</span></h1>
-            <h2>从选品到发货，一个插件搞定</h2>
-            <p>在 eMAG 批量选品，用主图去 1688 找货。<br/>在浏览器侧栏试算利润，生成 GPSR 标签。</p>
+            <h2>从选品核算到 GPSR 标签制作</h2>
+            <p>在线查询类目佣金、估算履约费用和利润。<br/>用插件在 eMAG 选品，去 1688 找货。</p>
             <div className="actions">
-              <a className="button button-primary" href={installUrl}>安装 Chrome 插件 <ArrowUpRight size={19}/></a>
-              <a className="button outline" href="#features">查看功能演示 <ArrowDown size={17}/></a>
+              <a className="button button-primary" href="#tools">免费使用在线工具 <ArrowDown size={17}/></a>
+              <a className="button outline" href={installUrl}>安装 Chrome 插件 <ArrowUpRight size={19}/></a>
             </div>
             <button className="offline" onClick={() => offline.current?.showModal()}>无法访问 Chrome 商店？<u>离线安装</u></button>
             <div className="meta">
@@ -176,17 +177,12 @@ export function App() {
           <Demo/>
         </div>
       </section>
+      <section id="tools" className="section-wrap site-tools">
+        <p className="eyebrow">免安装 · 本地处理</p><h2>在线工具</h2>
+        <ToolLinks/>
+      </section>
       <Features/>
       <Calculator installUrl={installUrl}/>
-      <section id="tools" className="section-wrap site-tools">
-        <p className="eyebrow">卖家工具与资料</p><h2>按类目核对费用，准备合规标签</h2>
-        <div className="tool-links">
-          <a href="/tools/commission/">佣金试算与费率说明 <ArrowUpRight size={17}/></a>
-          <a href="/tools/fbe-calculator/">FBE 费用估算 <ArrowUpRight size={17}/></a>
-          <a href="/guides/gpsr/">GPSR 标签指南 <ArrowUpRight size={17}/></a>
-          <a href="/tools/profit-calculator/">打开独立利润计算器 <ArrowUpRight size={17}/></a>
-        </div>
-      </section>
       <Guide/>
       <FAQ onContact={openWechat}/>
       <section id="install">

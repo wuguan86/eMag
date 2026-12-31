@@ -126,6 +126,8 @@ export interface GpsrLabelDraft {
 }
 
 export interface GpsrLabelData {
+  // 独立编辑型号与批次时分行打印，兼容插件沿用的单编号标签。
+  separateBatch?: boolean;
   draft: GpsrLabelDraft;
   euRep: Company;
   manufacturer: Company;

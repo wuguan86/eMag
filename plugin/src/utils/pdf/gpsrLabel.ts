@@ -141,8 +141,9 @@ export async function createGpsrLabelLayout(data: GpsrLabelData): Promise<GpsrLa
   const productEntries: [string, number][] = [
     [`Product Name: ${productName}`, 5.8],
     [`Product Material: ${gpsrLabelLanguages.map((language) => material?.[language].trim()).filter(Boolean).join('/')}`, 5.6],
-    [`Batch Number: ${data.draft.model}`, 5.6],
+    [`${data.separateBatch ? 'Model' : 'Batch Number'}: ${data.draft.model}`, 5.6],
   ];
+  if (data.separateBatch && data.draft.batch.trim()) productEntries.push([`Batch Number: ${data.draft.batch}`, 5.6]);
   if (!barcode && data.draft.ean13.trim()) productEntries.push([`Traceability Code: ${data.draft.ean13}`, 5.6]);
   const sections = [
     createTextSection(doc, assets, '产品基本信息', sectionX, sectionWidth, productEntries, { referenceHeight: 11.1 }),

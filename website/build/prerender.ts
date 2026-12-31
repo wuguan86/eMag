@@ -38,6 +38,7 @@ export function prerenderPublicPages(): Plugin {
           root: config.root,
           mode: config.mode,
           define: config.define,
+          resolve: { dedupe: ['react', 'react-dom'] },
           plugins: [react()],
           publicDir: false,
           logLevel: 'warn',
@@ -47,8 +48,8 @@ export function prerenderPublicPages(): Plugin {
             rollupOptions: { output: { entryFileNames: 'prerender.mjs' } },
           },
         });
-        const { renderPage }: { renderPage: (page: PublicPage) => string } = await import(pathToFileURL(path.join(renderDirectory, 'prerender.mjs')).href);
-        await Promise.all(publicPages.map((page) => writePage(dir, page, renderPage(page))));
+        const { renderPage }: { renderPage: (page: PublicPage) => Promise<string> } = await import(pathToFileURL(path.join(renderDirectory, 'prerender.mjs')).href);
+        await Promise.all(publicPages.map(async (page) => writePage(dir, page, await renderPage(page))));
       } finally {
         await rm(renderDirectory, { recursive: true, force: true });
       }

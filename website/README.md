@@ -1,12 +1,15 @@
 # eMAG 卖家工具箱官网
 
-独立的静态站点，使用 Vite、React、TypeScript 和 Lucide。首页、隐私政策、独立利润计算器、佣金说明、FBE 指南和 GPSR 指南分别构建到对应的目录页，另生成 `sitemap.xml` 和 `robots.txt`。其中 `privacy.html` 是官网和 Chrome 商店共用的唯一完整公开政策，插件入口也直接打开此地址。网站不连接扩展后台或 GPSR API。
+独立的静态站点，使用 Vite、React、TypeScript 和 Lucide。首页、隐私政策、利润、佣金、FBE、仓储、Genius、GPSR 标签六个工具及 GPSR 指南分别构建到对应的目录页，另生成 `sitemap.xml` 和 `robots.txt`。其中 `privacy.html` 是官网和 Chrome 商店共用的唯一完整公开政策，插件入口也直接打开此地址。网站不连接扩展后台或 GPSR API。
 
 官网的利润计算器在构建时直接引用同一仓库的 `plugin/src/utils/profit.ts` 和 `plugin/src/utils/emagMarket.ts`。本地开发和构建请保留相邻的 `plugin/src` 目录。RO 使用 RON，BG 使用 EUR，HU 使用 HUF。采购与头程以人民币输入，每单位当地货币对应人民币的汇率由卖家填写。费率、VAT 和结算口径须对照真实合同和最新资料核对。输入仅用于当前浏览器的本地计算。
+
+官网与插件共用类目表、RO 履约与仓储规则、Genius 档位、GPSR 排版及离线字体。首次安装须同时安装相邻 plugin 的锁定依赖。标签编辑器、字体、类目表按需加载，字体许可见 /licenses/ 下的文本文件。RO 仓储按所选季节、最终库龄估算，BG 和 HU 费用手填。反推售价以 0.01 当地货币为步长分档计算。跨工具带入使用当前标签页的 sessionStorage，读取即清除。企业模板由用户主动保存至 localStorage。未接入云端翻译。
 
 ## 本地开发
 
 ```powershell
+npm ci --prefix ../plugin
 npm ci
 npm run dev
 ```
@@ -29,7 +32,7 @@ npm run typecheck
 npm run build
 ```
 
-构建结果位于 `dist/`。首页、隐私政策及四个工具和指南页面均在构建时把 React 正文写入 HTML。关闭 JavaScript 可以阅读核心说明，开启后 React 接管已有内容，启用计算器和弹窗交互。Vite 构建插件依据公开路由清单写入各页标题、摘要、规范地址，并生成 `sitemap.xml` 与 `robots.txt`。官网未引入第三方统计、账号系统或后端接口。中文页面使用系统字体，不依赖远程字体 CDN。
+构建结果位于 `dist/`。首页、隐私政策及六个工具和指南页面均在构建时把 React 正文写入 HTML。关闭 JavaScript 可以阅读核心说明，开启后 React 接管已有内容，启用计算器和弹窗交互。Vite 构建插件依据公开路由清单写入各页标题、摘要、规范地址，并生成 `sitemap.xml` 与 `robots.txt`。官网未引入第三方统计、账号系统或后端接口。中文页面使用系统字体，不依赖远程字体 CDN。
 
 ## Nginx 静态发布
 
@@ -60,7 +63,7 @@ server {
         try_files $uri =404;
     }
 
-    location ~ ^/(?:tools/(?:profit-calculator|commission|fbe-calculator)|guides/gpsr)/?$ {
+    location ~ ^/(?:tools/(?:profit-calculator|commission|fbe-calculator|storage-calculator|genius-calculator|gpsr-label)|guides/gpsr)/?$ {
         expires -1;
         try_files $uri $uri/ $uri/index.html =404;
     }
@@ -89,7 +92,7 @@ server {
 
 验证并重载 Nginx 前运行 `nginx -t`。确认 `/` 和 `/privacy.html` 返回 200，响应包含 HTTPS 安全头，安装按钮指向配置的商店地址。GPSR API 仍由 `emag.toutouapp.cn` 独立提供，不要将模型密钥写入官网环境变量或静态文件。
 
-确认四个工具路径带斜杠和不带斜杠时均能打开对应 `index.html`，刷新深层路径返回正确内容；不存在的工具路径必须返回 404。`sitemap.xml` 只包含首页、隐私页与四个公开工具页。
+确认六个工具及指南路径带斜杠和不带斜杠时均能打开对应 `index.html`，刷新深层路径返回正确内容；不存在的工具路径必须返回 404。`sitemap.xml` 只包含首页、隐私页与六个公开工具页和 GPSR 指南。
 
 ## 发布前核对
 

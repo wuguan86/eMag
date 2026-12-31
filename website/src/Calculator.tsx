@@ -1,3 +1,4 @@
+import { initialFees, openProfit } from './fees';
 import { useState } from 'react';
 import { ArrowUpRight, RotateCcw } from 'lucide-react';
 import { calculateProfit, defaultProfitSettings, findMaximumProcurementRmb, round2 } from '../../plugin/src/utils/profit';
@@ -7,8 +8,8 @@ type Market = keyof typeof marketVatRates;
 const defaultLossRates = { returnLossRate: '5', settlementLossRate: String(round2(defaultProfitSettings.settlementLossRate * 100)) };
 const examples = {
   RO: { price: '89.99', procurement: '28', shipping: '12', delivery: '15', commission: '16', vat: '21', exchange: '1.58', ...defaultLossRates },
-  BG: { price: '', procurement: '', shipping: '12', delivery: '', commission: '16', vat: '20', exchange: '', ...defaultLossRates },
-  HU: { price: '', procurement: '', shipping: '12', delivery: '', commission: '16', vat: '27', exchange: '', ...defaultLossRates },
+  BG: { price: '', procurement: '', shipping: '12', delivery: '', commission: '', vat: '20', exchange: '', ...defaultLossRates },
+  HU: { price: '', procurement: '', shipping: '12', delivery: '', commission: '', vat: '27', exchange: '', ...defaultLossRates },
 };
 const fields = [
   ['procurement', '采购成本', 'RMB'], ['shipping', '单件头程', 'RMB'],
@@ -42,7 +43,7 @@ function parseValues(values: typeof examples.RO, market: Market) {
   };
 }
 
-function ProfitMethod() {
+export function ProfitMethod() {
   const example = examples.RO;
   const input = parseValues(example, 'RO');
   const result = input && calculateProfit(input);
@@ -54,10 +55,10 @@ function ProfitMethod() {
   </section>;
 }
 
-function Result({ input, installUrl, onReset }: { input: ReturnType<typeof parseValues>; installUrl: string; onReset: () => void }) {
+function Result({ input, installUrl, onReset, onContinue }: { onContinue: (target: string) => void; input: ReturnType<typeof parseValues>; installUrl: string; onReset: () => void }) {
   const [targetMargin, setTargetMargin] = useState('20');
   const result = input ? calculateProfit(input) : null;
-  const maximumProcurement = input && result && Number.isFinite(Number(targetMargin))
+  const maximumProcurement = input && result && targetMargin.trim() && Number.isFinite(Number(targetMargin))
     ? findMaximumProcurementRmb(input, Number(targetMargin) / 100) : null;
 
   return <div className="result">
@@ -78,19 +79,28 @@ function Result({ input, installUrl, onReset }: { input: ReturnType<typeof parse
             <p>VAT {percentFormat.format(input.vatRate)} · 佣金 {percentFormat.format(input.commissionRate)} · 头程 ¥ {input.shippingRmb.toFixed(2)}</p>
             <p>本地履约费 {input.localFeeRon.toFixed(2)} {result.currency} · 退货损耗 {percentFormat.format(input.returnLossRate)} · 结汇损耗 {percentFormat.format(input.settlementLossRate)}</p>
             <p>费用为手动输入或示例，佣金与履约费适用范围未核实时请按合同核对。</p>
-            <p>未计入：广告费 / Genius / 仓储费（安装插件可完整调整）</p>
+            <p>未计入：广告费 / Genius / 仓储费（可在完整版调整）</p>
           </div>
         </details>
       </> : <p>请填写所有费用、费率和汇率。售价与汇率需大于零，比例须在 0–100% 之间。</p>}
     </div>
     <p>所有输入仅在本机计算，不写入网址或统计事件。VAT、汇率和费用请按当前业务核对。</p>
-    <a className="button button-primary" href={installUrl}>安装插件，在商品页自动带入售价和类目 <ArrowUpRight size={18}/></a>
+    <button className="button button-primary" onClick={() => onContinue(targetMargin)}>带入完整版利润计算器 →</button>
+    <p><a className="install-shortcut" href={installUrl}>安装插件，自动带入商品页售价和类目 <ArrowUpRight size={16}/></a></p>
   </div>;
 }
 
-export function Calculator({ installUrl, standalone = false }: { installUrl: string; standalone?: boolean }) {
+export function Calculator({ installUrl }: { installUrl: string }) {
   const [market, setMarket] = useState<Market>('RO');
   const [values, setValues] = useState(examples.RO);
+  function continueCalculation(target: string) {
+    // 快速试算的履约金额已经包含本地费用，带入时避免再扣一次仓储和 Genius。
+    const { delivery, returnLossRate, settlementLossRate, ...base } = values;
+    try {
+      openProfit({ ...initialFees(market), ...base, target, returns: returnLossRate, settlement: settlementLossRate,
+        month: String(new Date().getMonth() + 1), autoFbe: false, fbe: delivery, autoStorage: false, storage: '0', geniusEnabled: false });
+    } catch { window.alert('无法临时保存参数，请打开完整版手动填写。'); }
+  }
   function changeMarket(next: Market) {
     setMarket(next);
     setValues({ ...examples[next], vat: String(round2(marketVatRates[next] * 100)) });
@@ -98,11 +108,11 @@ export function Calculator({ installUrl, standalone = false }: { installUrl: str
   const input = parseValues(values, market);
   const currency = marketCurrencies[market];
   const price = <label>当地含税售价（{currency}）<span><input aria-label={`当地含税售价 ${currency}`} required type="number" inputMode="decimal" min="0.000001" step="any" value={values.price} onChange={(event) => setValues({ ...values, price: event.target.value })}/>{currency}</span></label>;
-  return <section id="calculator" className={`calculator${standalone ? ' standalone-calculator' : ''}`}>
+  return <section id="calculator" className="calculator">
     <div className="section-wrap">
-      <p className="eyebrow">{standalone ? '免安装 · 本地试算' : '在线体验'}</p>
-      <h2>{standalone ? '输入售价与费用' : 'eMAG 利润计算器'}</h2>
-      {standalone && <p>输入站点售价、人民币采购与头程成本，再填写适用的税率、汇率和当地费用。</p>}
+      <p className="eyebrow">在线体验</p>
+      <h2>eMAG 利润计算器</h2>
+      <a className="link" href="/tools/profit-calculator/">打开完整版，自动估算履约、仓储与 Genius 费用 →</a>
       <div className="calculation">
         <div><div className="fields">
           <label>eMAG 站点<select value={market} onChange={(event) => changeMarket(event.target.value as Market)}>
@@ -116,7 +126,7 @@ export function Calculator({ installUrl, standalone = false }: { installUrl: str
             return <label key={key}>{fieldLabel}<span><input aria-label={fieldLabel} required type="number" inputMode="decimal" min="0" max={unit === '%' ? 100 : undefined} step="any" value={values[key]} onChange={(event) => setValues({ ...values, [key]: event.target.value })}/>{suffix}</span></label>;
           })}
         </div><p>采购与头程使用人民币，销售收入按当地含税金额录入。BG 页面金额使用 EUR，历史 BGN 报价需独立识别，不自动换算。佣金与 FBE 费率请按对应站点合同核对。</p></div>
-        <Result key={market} input={input} installUrl={installUrl} onReset={() => setValues(examples[market])}/>
+        <Result key={market} onContinue={continueCalculation} input={input} installUrl={installUrl} onReset={() => setValues(examples[market])}/>
       </div>
       <ProfitMethod/>
     </div>

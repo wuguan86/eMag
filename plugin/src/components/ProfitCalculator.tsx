@@ -10,6 +10,7 @@ import { matchCommission } from '../config/commissionRules';
 import { formatVoucherSummary, resolveVoucherPriceRon } from '../utils/voucher';
 import profitStyles from './profit.css?inline';
 import { ProductReferenceBar } from './ProductReferenceBar';
+import { geniusFeeForPrice } from '../config/geniusRates';
 import { estimateStorageFeeRon } from '../config/fbeRates';
 import { emagMarketFromUrl, marketCurrencies } from '../utils/emagMarket';
 
@@ -19,7 +20,6 @@ const validStorageMonth = (value: unknown): value is number | null => value === 
 const percentage = (value: unknown): value is number => isNonnegative(value) && value <= 100;
 const rate = (value: unknown): value is number => isNonnegative(value) && value <= 1;
 const nullableRate = (value: unknown): value is number | null => value === null || rate(value);
-const geniusFeeForPrice = (price: number | null) => price === null ? 3 : price < 40 ? 3 : price < 50 ? 4 : price < 75 ? 5 : 8;
 
 export function ProfitCalculator({ product, suggestedSalePrice = null }: { product: ProductSnapshot | null; suggestedSalePrice?: number | null }) {
   const productMarket = emagMarketFromUrl(product?.url ?? '') ?? 'RO';

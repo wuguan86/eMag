@@ -10,8 +10,8 @@ export function PrivacyPage() {
     <main className="privacy-document section-wrap">
       <p className="eyebrow"><span/> 数据与隐私</p>
       <h1>隐私政策</h1>
-      <p className="privacy-updated">更新日期：2026 年 12 月 21 日</p>
-      <p className="privacy-intro">本政策说明「eMAG 卖家工具箱」Chrome 浏览器扩展及其品名服务如何处理信息。产品不提供账号体系，官网不使用广告追踪或第三方分析脚本。</p>
+      <p className="privacy-updated">更新日期：2026 年 12 月 31 日</p>
+      <p className="privacy-intro">本政策说明「eMAG 卖家工具箱」官网、Chrome 浏览器扩展及其品名服务如何处理信息。产品不提供账号体系，官网不使用广告追踪或第三方分析脚本。</p>
       <div className="privacy-owner"><ShieldCheck size={18}/><div><b>服务提供方</b><span>四川润林寰宇贸易有限责任公司</span></div></div>
 
       <section>
@@ -49,7 +49,7 @@ export function PrivacyPage() {
       </section>
       <section>
         <h2>6. 官网与第三方服务</h2>
-        <p>官网为静态网站，不设置账号、广告追踪或分析 Cookie。前往 Chrome 应用商店或使用 1688 图片搜索后，相关服务由各自运营方提供并适用其隐私政策。eMAG 和 1688 的商标归各自权利人所有；本扩展是独立第三方卖家辅助工具。</p>
+        <p>官网试算和标签排版在本机完成。跨工具带入的费用在当前标签页临时保存，读取后移除。主动保存的企业模板保留在此浏览器，可在标签工具删除或清除站点数据。官网与插件的资料不自动同步。官网为静态网站，不设置账号、广告追踪或分析 Cookie。前往 Chrome 应用商店或使用 1688 图片搜索后，相关服务由各自运营方提供并适用其隐私政策。eMAG 和 1688 的商标归各自权利人所有；本扩展是独立第三方卖家辅助工具。</p>
       </section>
       <section><h2>7. 联系方式</h2><p>如对本政策或数据处理有疑问，请联系服务提供方。</p><a className="privacy-contact" href={`mailto:${siteConfig.supportEmail}`}><Mail size={16}/>{siteConfig.supportEmail}<ArrowUpRight size={14}/></a></section>
       <p className="privacy-note">本政策描述产品当前的数据处理设计。第三方平台的保存期限、跨境传输和其他规则以其实际服务及条款为准。</p>

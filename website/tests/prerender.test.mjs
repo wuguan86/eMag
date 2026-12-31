@@ -10,9 +10,12 @@ const contentByPath = [
   ['/', 'index.html', ['卖家工具箱', '利润公式与试算示例', '预计净利润 ¥', '常见问题']],
   ['/privacy.html', 'privacy.html', ['隐私政策', '浏览器本机保存的信息', '保存期限与数据管理']],
   ['/tools/profit-calculator/', 'tools/profit-calculator/index.html', ['eMAG 三站利润计算器', '利润公式与试算示例', '罗马尼亚站示例', '常见问题']],
-  ['/tools/commission/', 'tools/commission/index.html', ['eMAG 类目佣金与费用试算说明', '平台佣金 =', '预计佣金为 16 RON', '常见问题']],
+  ['/tools/commission/', 'tools/commission/index.html', ['eMAG 类目佣金与费用试算说明', '平台佣金 =', '预计佣金为 16 RON', '搜索类目', 'Scannere', '常见问题']],
   ['/tools/fbe-calculator/', 'tools/fbe-calculator/index.html', ['eMAG FBE 履约费试算指南', '单件履约费 =', '24 RON', '常见问题']],
   ['/guides/gpsr/', 'guides/gpsr/index.html', ['GPSR 商品安全与标签准备指南', '追溯标签填写示例', '2026-12-A', '常见问题']],
+  ['/tools/storage-calculator/', 'tools/storage-calculator/index.html', ['eMAG 仓储费用计算器', '仓储天数', '常见问题']],
+  ['/tools/genius-calculator/', 'tools/genius-calculator/index.html', ['eMAG Genius 费用计算器', '单件 Genius 费用', '常见问题']],
+  ['/tools/gpsr-label/', 'tools/gpsr-label/index.html', ['GPSR 标签生成器', '生产批次', '导出 PDF', '导出 PNG', '常见问题']],
 ];
 
 test('官网构建将各公开页面的正文、元数据和站点地图写入产物', async () => {
