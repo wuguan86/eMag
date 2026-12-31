@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { RotateCcw } from 'lucide-react';
 import type { EmagCurrency, ProductSnapshot, ProfitSettings } from '../types';
 import { calculateProfit, defaultProfitSettings, findMaximumProcurementRmb, minimumPrice, round2 } from '../utils/profit';
 import { isNonnegative, isNullableNonnegative, useLocalValue } from '../storage/hooks';
+import { batchLocalUpdates } from '../storage/localStore';
+import { clearPackageDimensions } from '../storage/packageDimensions';
 import { CollapsibleGroup, NumberField, Section } from './Fields';
 import { EasyboxFields } from './EasyboxFields';
 import { ProfitResultCard } from './ProfitResultCard';
@@ -27,13 +30,15 @@ export function ProfitCalculator({ product, suggestedSalePrice = null }: { produ
   const calculationMarket = product ? productMarket : market;
   const currency: EmagCurrency = product?.pagePrice?.currency === 'BGN' && calculationMarket === 'BG' ? 'BGN' : marketCurrencies[calculationMarket];
   const productKey = product ? `emag:${calculationMarket}:${product.productId}` : null;
+  // 沿用已保存的初始包装尺寸键，重置时直接清空其中的值。
+  const packageId = `${productKey ?? 'manual'}:0`;
   const [exchangeRate, setExchangeRate] = useLocalValue(currency === 'RON' ? 'profit.exchangeRate' : `profit.${currency}.exchangeRate`, defaultProfitSettings.exchangeRate, positive);
   const [commissionOverride, setCommissionOverride] = useLocalValue<number | null>(product
     ? calculationMarket === 'RO' ? `commission.${product.productId}` : `commission.${productKey}`
     : 'profit.manualCommissionRate', null, nullableRate);
   const matchedCommission = calculationMarket === 'RO' ? matchCommission(product?.breadcrumbs ?? null, product?.categoryLeafId ?? null) : null;
   const commissionRate = commissionOverride ?? matchedCommission?.rate ?? defaultProfitSettings.commissionRate;
-  const [fbeFee, setFbeFee] = useLocalValue(currency === 'RON' ? 'profit.fbeLocalFeeRon' : `profit.${currency}.fbeLocalFee`, currency === 'RON' ? 15 : 0, isNonnegative);
+  const [fbeFee, setFbeFee] = useLocalValue<number | null>(currency === 'RON' ? 'profit.fbeLocalFeeRon' : `profit.${currency}.fbeLocalFee`, currency === 'RON' ? 15 : 0, isNullableNonnegative);
   const [storageFeeRon, setStorageFeeRon, storageFeeLoading] = useLocalValue(currency === 'RON' ? 'profit.storageFeeRon' : `profit.${currency}.storageFee`, 0, isNonnegative);
   const [storageFeeManual, setStorageFeeManual, storageFeeManualLoading] = useLocalValue<boolean | null>(
     currency === 'RON' ? 'profit.storageFeeManual' : `profit.${currency}.storageFeeManual`, null, (value): value is boolean | null => value === null || typeof value === 'boolean',
@@ -45,10 +50,10 @@ export function ProfitCalculator({ product, suggestedSalePrice = null }: { produ
   const [adRate, setAdRate] = useLocalValue('profit.adRate', 0, rate);
   const [returnLossRate, setReturnLossRate] = useLocalValue('profit.returnLossRate', 0.05, rate);
   const [settlementLossRate, setSettlementLossRate] = useLocalValue('profit.settlementLossRate', defaultProfitSettings.settlementLossRate, rate);
-  const [shippingMode, setShippingMode] = useLocalValue('profit.shippingMode', 'fixed' as ProfitSettings['shippingMode'], validMode);
-  const [shippingRmb, setShippingRmb] = useLocalValue('profit.shippingRmb', 12, isNonnegative);
+  const [shippingMode, setShippingMode] = useLocalValue('profit.shippingMode', defaultProfitSettings.shippingMode, validMode);
+  const [shippingRmb, setShippingRmb] = useLocalValue<number | null>('profit.shippingRmb', defaultProfitSettings.shippingRmb, isNullableNonnegative);
   const [weightKg, setWeightKg] = useLocalValue<number | null>('profit.weightKg', null, isNullableNonnegative);
-  const [productCount, setProductCount] = useLocalValue('profit.productCount', 1, (value): value is number => Number.isInteger(value) && (value as number) > 0);
+  const [productCount, setProductCount] = useLocalValue('profit.productCount', defaultProfitSettings.productCount, (value): value is number => Number.isInteger(value) && (value as number) > 0);
   const [ratePerKg, setRatePerKg] = useLocalValue<number | null>('profit.ratePerKg', null, isNullableNonnegative);
   const [ratePerM3, setRatePerM3] = useLocalValue<number | null>('profit.ratePerM3', null, isNullableNonnegative);
   const [totalVolumeM3, setTotalVolumeM3] = useLocalValue<number | null>('profit.totalVolumeM3', null, isNullableNonnegative);
@@ -65,8 +70,8 @@ export function ProfitCalculator({ product, suggestedSalePrice = null }: { produ
   const [baseCollapsed, setBaseCollapsed] = useLocalValue('profit.collapsed.base', false, validCollapsed);
   const [shippingCollapsed, setShippingCollapsed] = useLocalValue('profit.collapsed.shipping', false, validCollapsed);
   const [fulfillmentCollapsed, setFulfillmentCollapsed] = useLocalValue('profit.collapsed.fulfillment', false, validCollapsed);
-  const [storageCollapsed, setStorageCollapsed] = useLocalValue('profit.collapsed.storage', false, validCollapsed);
-  const [platformCollapsed, setPlatformCollapsed] = useLocalValue('profit.collapsed.platform', false, validCollapsed);
+  const [storageCollapsed, setStorageCollapsed] = useLocalValue('profit.collapsed.storage', true, validCollapsed);
+  const [platformCollapsed, setPlatformCollapsed] = useLocalValue('profit.collapsed.platform', true, validCollapsed);
   const [resetVersion, setResetVersion] = useState(0);
   const [invalid, setInvalid] = useState<Record<string, boolean>>({});
   const productPrice = calculationMarket === productMarket
@@ -95,11 +100,11 @@ export function ProfitCalculator({ product, suggestedSalePrice = null }: { produ
     ? weightKg * ratePerKg / productCount
     : shippingMode === 'volume' && totalVolumeM3 !== null && ratePerM3 !== null
       ? totalVolumeM3 * ratePerM3 / productCount
-      : shippingMode === 'fixed' ? shippingRmb / productCount : null;
+      : shippingMode === 'fixed' && shippingRmb !== null ? shippingRmb / productCount : null;
   const settings = { exchangeRate, vatRate, commissionRate, shippingMode: 'fixed' as const,
-    weightKg, productCount, ratePerKg, market: calculationMarket, currency, fulfillmentMode: 'fbe' as const, localFeeRon: fbeFee, returnLossRate, settlementLossRate,
+    weightKg, productCount, ratePerKg, market: calculationMarket, currency, fulfillmentMode: 'fbe' as const, localFeeRon: fbeFee ?? 0, returnLossRate, settlementLossRate,
     adRate, geniusEnabled, geniusFeeRon, storageFeeRon };
-  const result = invalidCost || singleShippingRmb === null ? null : calculateProfit({ ...settings, shippingRmb: singleShippingRmb, priceRon, procurementRmb });
+  const result = invalidCost || singleShippingRmb === null || fbeFee === null ? null : calculateProfit({ ...settings, shippingRmb: singleShippingRmb, priceRon, procurementRmb });
   const maximumProcurementRmb = result && singleShippingRmb !== null && priceRon !== null && Number.isFinite(Number(targetMargin))
     ? findMaximumProcurementRmb({ ...settings, shippingRmb: singleShippingRmb, priceRon, procurementRmb: 0 }, Number(targetMargin) / 100) : null;
   const minimumSalePrice = result ? minimumPrice({ ...settings, shippingRmb: singleShippingRmb ?? 0, priceRon, procurementRmb }, geniusEnabled, Number(targetMargin)) : null;
@@ -112,6 +117,8 @@ export function ProfitCalculator({ product, suggestedSalePrice = null }: { produ
   };
   const percentAmount = (value: number) => `≈ ${round2((priceRon ?? 0) / (1 + vatRate) * value).toFixed(2)} ${currency}`;
   const costAmount = (value: number) => `−${round2(value).toFixed(2)} ${currency}`;
+  const compactNumber = (value: number | null) => value === null ? '—' : String(round2(value)).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1');
+  const localAmount = (value: number | null, unit: string) => value === null ? `— ${unit}` : `${round2(value).toFixed(2)} ${unit}`;
   const singleItemWeightKg = weightKg === null ? null : weightKg / productCount;
   const validity = (key: string) => (valid: boolean) => setInvalid((current) => ({ ...current, [key]: !valid }));
   const applySalePrice = (value: number | null) => {
@@ -120,19 +127,37 @@ export function ProfitCalculator({ product, suggestedSalePrice = null }: { produ
     setInvalid((current) => ({ ...current, sale: false }));
   };
   const resetCurrentProduct = () => {
-    setSaleOverride(null); setProcurementRmb(null); setCommissionOverride(null); setManualSalePriceRon(null);
-    setManualVoucherBase(null); setResetVersion((value) => value + 1); setInvalid({});
+    setSaleOverride(null);
+    setManualVoucherBase(null);
+    setPackageVolumeM3(null);
+    setResetVersion((value) => value + 1);
+    setInvalid({});
+    batchLocalUpdates(() => {
+      if (!product) setManualSalePriceRon(null);
+      setProcurementRmb(null);
+      setCommissionOverride(null);
+      setShippingMode(defaultProfitSettings.shippingMode);
+      setProductCount(defaultProfitSettings.productCount);
+      setShippingRmb(null);
+      setWeightKg(null);
+      setRatePerKg(null);
+      setRatePerM3(null);
+      setTotalVolumeM3(null);
+      setFbeFee(null);
+      clearPackageDimensions(packageId);
+      if (calculationMarket === 'RO' && storageFeeManual === false) setStorageFeeRon(0);
+    });
   };
-  return <><style>{profitStyles}</style><Section title="利润计算" action={<div className="profit-heading-actions"><span className="muted">{product ? '失焦或按 Enter 更新' : '手动输入商品售价与成本'}</span><button type="button" className="reset-product" onClick={resetCurrentProduct}>重置当前商品</button></div>}>
+  return <><style>{profitStyles}</style><Section title="利润计算" action={<div className="profit-heading-actions"><span className="muted">{product ? '失焦或按 Enter 更新' : '手动输入商品售价与成本'}</span><button type="button" className="reset-product" onClick={resetCurrentProduct}><RotateCcw size={11}/>重置当前商品</button></div>}>
     {product && <ProductReferenceBar product={product}/>}
     <ProfitResultCard result={result} onShowBreakdown={showBreakdown}/>
-    {result && <CollapsibleGroup title="目标利润采购价反推" collapsed={targetCollapsed} onToggle={setTargetCollapsed}><div className="form-grid">
+    {result && <CollapsibleGroup title="目标利润采购价反推" summary={`最高 ¥${maximumProcurementRmb?.toFixed(2) ?? '—'} · 最低 ${minimumSalePrice?.toFixed(2) ?? '—'}`} collapsed={targetCollapsed} onToggle={setTargetCollapsed}><div className="form-grid">
       <NumberField label="目标含税净利率" value={Number(targetMargin)} suffix="%" max={100} onCommit={(value) => { if (value !== null) setTargetMargin(String(value)); }}/>
       <div className="field"><label>最高采购价</label><output className="profit-output">{maximumProcurementRmb === null ? '当前条件不可达' : `${maximumProcurementRmb.toFixed(2)} RMB`}</output></div>
       <div className="field"><label>最低目标售价</label><output className="profit-output">{minimumSalePrice === null ? '当前条件不可达' : `${minimumSalePrice.toFixed(2)} ${currency}`}</output></div>
       <p className="helper profit-full-row">按人民币净利润 ÷ 当地含税销售收入计算；采购价按分向下取整并代回公式验证。</p>
     </div></CollapsibleGroup>}
-    <CollapsibleGroup title="基础定价与成本" collapsed={baseCollapsed} onToggle={setBaseCollapsed}><div className="form-grid">
+    <CollapsibleGroup key={`base:${resetVersion}`} title="基础定价与成本" summary={`${localAmount(priceRon, currency)} / 成本 ¥${compactNumber(procurementRmb)}`} collapsed={baseCollapsed} onToggle={setBaseCollapsed}><div className="form-grid">
       <div className="field"><label htmlFor="profit-market">VAT 参考站点</label><select id="profit-market" value={market} onChange={(event) => { setMarket(event.target.value as ProfitSettings['market']); setInvalid((state) => ({ ...state, vat: false })); }}><option value="RO">RO（RON）</option><option value="HU">HU（HUF）</option><option value="BG">BG（EUR）</option></select><p className="helper">本币金额按 {currency} 输入，1 {currency} 折合人民币的汇率由你填写。VAT 仅供参考。</p></div>
       <NumberField key={market} label="VAT 税率" value={round2(vatRate * 100)} suffix="%" max={100} onCommit={(value) => { if (value !== null && percentage(value)) setVatRate(value / 100); }} onValidity={validity('vat')}/>
       <NumberField label={`汇率 · 1 ${currency} = ?`} value={exchangeRate} suffix="RMB" positive onCommit={(value) => { if (value !== null) setExchangeRate(value); }} onValidity={validity('exchange')}/>
@@ -141,7 +166,7 @@ export function ProfitCalculator({ product, suggestedSalePrice = null }: { produ
       <NumberField label="采购成本" value={procurementRmb} suffix="RMB" allowEmpty onCommit={setProcurementRmb} onValidity={validity('cost')}/>
       {product?.voucher && <div className="voucher-promotion"><div className="voucher-summary"><span className="badge voucher-discount">{formatVoucherSummary(product.voucher)}</span><span className="voucher-source" role="img" aria-label="促销券原文" title={product.voucher.label}>?</span></div><div className="voucher-actions">{voucherPriceRon !== null ? <><strong>{product.voucher.discountedPriceRon === voucherPriceRon ? '页面券后价' : '预估券后价'} {round2(voucherPriceRon).toFixed(2)} RON</strong><button className="voucher-apply" type="button" onClick={() => applySalePrice(voucherPriceRon)}>按券后价试算</button></> : <span className="muted">请在商品页核对优惠条件。</span>}</div></div>}
     </div></CollapsibleGroup>
-    <CollapsibleGroup title="模块 ① 头程费用" collapsed={shippingCollapsed} onToggle={setShippingCollapsed}><div className="form-grid"><div className="field"><label htmlFor="shipping-mode">头程计费</label><select id="shipping-mode" value={shippingMode} onChange={(event) => setShippingMode(event.target.value as ProfitSettings['shippingMode'])}><option value="weight">按重量</option><option value="volume">按体积</option><option value="fixed">一口价</option></select></div>
+    <CollapsibleGroup key={`shipping:${resetVersion}`} title="模块 ① 头程费用" summary={localAmount(singleShippingRmb, 'RMB')} collapsed={shippingCollapsed} onToggle={setShippingCollapsed}><div className="form-grid"><div className="field"><label htmlFor="shipping-mode">头程计费</label><select id="shipping-mode" value={shippingMode} onChange={(event) => setShippingMode(event.target.value as ProfitSettings['shippingMode'])}><option value="weight">按重量</option><option value="volume">按体积</option><option value="fixed">一口价</option></select></div>
       {shippingMode === 'weight' && <>
         <NumberField label="计费总重" value={weightKg} suffix="kg" positive allowEmpty onCommit={setWeightKg} onValidity={validity('weight')}/>
         <NumberField label="每公斤运费" value={ratePerKg} suffix="RMB/kg" allowEmpty onCommit={setRatePerKg} onValidity={validity('rate')}/>
@@ -151,14 +176,14 @@ export function ProfitCalculator({ product, suggestedSalePrice = null }: { produ
         <NumberField label="每立方米运费" value={ratePerM3} suffix="RMB/m³" allowEmpty onCommit={setRatePerM3} onValidity={validity('volumeRate')}/>
         <div className="field"><span className="muted">模块②包装尺寸可用于估算整批总体积</span><button className="text-button" type="button" disabled={packageVolumeM3 === null} onClick={() => setTotalVolumeM3(packageVolumeM3 === null ? null : packageVolumeM3 * productCount)}>按包装尺寸计算</button></div>
       </>}
-      {shippingMode === 'fixed' && <NumberField label="包干总运费" value={shippingRmb} suffix="RMB" onCommit={(value) => { if (value !== null) setShippingRmb(value); }} onValidity={validity('fixedShipping')}/>}
+      {shippingMode === 'fixed' && <NumberField label="包干总运费" value={shippingRmb} suffix="RMB" allowEmpty onCommit={setShippingRmb} onValidity={validity('fixedShipping')}/>}
       <NumberField label="商品个数" value={productCount} positive integer onCommit={(value) => { if (value !== null) setProductCount(value); }} onValidity={validity('quantity')}/>
       <div className="field"><label>单件头程</label><output className="profit-output">{singleShippingRmb === null ? '—' : `${round2(singleShippingRmb).toFixed(2)} RMB`}</output></div>
     </div></CollapsibleGroup>
-    <CollapsibleGroup title="模块 ② 尾程费用" collapsed={fulfillmentCollapsed} onToggle={setFulfillmentCollapsed}><div className="form-grid">
-      <NumberField label="FBE 履约费" value={fbeFee} suffix={currency} onCommit={(value) => { if (value !== null) setFbeFee(value); }} onValidity={validity('localFee')}/>
-    </div><EasyboxFields key={`${productKey ?? 'manual'}:${resetVersion}`} productId={`${productKey ?? 'manual'}:${resetVersion}`} market={calculationMarket} weightKg={invalid.weight || invalid.quantity ? null : singleItemWeightKg} onFbeEstimate={onFbeEstimate} onVolumeEstimate={onVolumeEstimate}/></CollapsibleGroup>
-    <CollapsibleGroup title="模块 ③ 仓库管理" collapsed={storageCollapsed} onToggle={setStorageCollapsed}><div className="form-grid">
+    <CollapsibleGroup key={`fulfillment:${resetVersion}`} title="模块 ② 尾程费用" summary={`FBE ${localAmount(fbeFee, currency)}`} collapsed={fulfillmentCollapsed} onToggle={setFulfillmentCollapsed}><div className="form-grid">
+      <NumberField label="FBE 履约费" value={fbeFee} suffix={currency} allowEmpty onCommit={setFbeFee} onValidity={validity('localFee')}/>
+    </div><EasyboxFields key={packageId} productId={packageId} market={calculationMarket} weightKg={invalid.weight || invalid.quantity ? null : singleItemWeightKg} onFbeEstimate={onFbeEstimate} onVolumeEstimate={onVolumeEstimate}/></CollapsibleGroup>
+    <CollapsibleGroup title="模块 ③ 仓库管理" summary={`${storageAgeDays ?? '—'}天 · ${localAmount(storageFeeRon, currency)}`} collapsed={storageCollapsed} onToggle={setStorageCollapsed}><div className="form-grid">
       <div className="field">
         <label htmlFor="storage-season">仓储季节</label>
         <select id="storage-season" value={storageMonth <= 9 ? 1 : 10} onChange={(event) => setSelectedStorageMonth(Number(event.target.value))}>
@@ -173,8 +198,8 @@ export function ProfitCalculator({ product, suggestedSalePrice = null }: { produ
         </p>
       </div>
     </div></CollapsibleGroup>
-    <CollapsibleGroup title="模块 ④ 平台相关费用" collapsed={platformCollapsed} onToggle={setPlatformCollapsed}><div className="form-grid">
-      <div><NumberField key={commissionOverride === null ? 'auto' : 'manual'} label="平台佣金率" value={round2(commissionRate * 100)} suffix="%" max={100} onCommit={(value) => { if (value !== null) setCommissionOverride(value / 100); }} onValidity={validity('commission')}/><small className="percentage-amount">{percentAmount(commissionRate)}</small></div>
+    <CollapsibleGroup title="模块 ④ 平台相关费用" summary={`佣金${compactNumber(commissionRate * 100)}% · Genius ${geniusEnabled ? compactNumber(geniusFeeRon) : '关闭'}`} collapsed={platformCollapsed} onToggle={setPlatformCollapsed}><div className="form-grid">
+      <div><NumberField key={`${commissionOverride === null ? 'auto' : 'manual'}:${resetVersion}`} label="平台佣金率" value={round2(commissionRate * 100)} suffix="%" max={100} onCommit={(value) => { if (value !== null) setCommissionOverride(value / 100); }} onValidity={validity('commission')}/><small className="percentage-amount">{percentAmount(commissionRate)}</small></div>
       <div><NumberField label="广告费率" value={round2(adRate * 100)} suffix="%" max={100} onCommit={(value) => { if (value !== null) setAdRate(value / 100); }} onValidity={validity('ad')}/><small className="percentage-amount">{percentAmount(adRate)}</small></div>
       <div className="field"><label htmlFor="genius-enabled">Genius 佣金</label><select id="genius-enabled" value={geniusEnabled ? 'on' : 'off'} onChange={(event) => setGeniusEnabled(event.target.value === 'on')}><option value="on">开启</option><option value="off">关闭</option></select></div>
       {geniusEnabled && <><NumberField label={currency === 'RON' ? 'Genius 费用' : 'Genius 费用（手动）'} value={geniusFeeRon} suffix={currency} onCommit={(value) => { if (value !== null) setGeniusFeeRon(value); }} onValidity={validity('genius')}/><p className="helper profit-full-row genius-hint">{currency === 'RON' ? 'RON 参考费，多件合单可能升档。' : '该站点费用未核实，请手动填写或关闭此项。'}</p></>}
@@ -185,7 +210,10 @@ export function ProfitCalculator({ product, suggestedSalePrice = null }: { produ
           : matchedCommission.categoryId !== null ? `已匹配参考佣金 ${round2(matchedCommission.rate * 100)}%（可按合同修改） · ${matchedCommission.category}` : '未匹配罗马尼亚站类目，16% 仅作试算默认值，请按合同修改。'
         : <>当前佣金率为手动值 <button className="text-button" type="button" onClick={() => setCommissionOverride(null)}>恢复类目匹配</button></>}</p>
     </div></CollapsibleGroup>
-    {result && <details ref={breakdownRef} open={breakdownOpen} className="formula" onClick={(event) => { if ((event.target as HTMLElement).closest('summary')) setBreakdownOpen((open) => !open); }}><summary>{breakdownOpen ? '收起费用明细' : '查看费用明细'}</summary>
+    {result && <details ref={breakdownRef} open={breakdownOpen} className="formula">
+      <summary onClick={(event) => { event.preventDefault(); setBreakdownOpen((open) => !open); }}>
+        {breakdownOpen ? '收起费用明细' : '查看费用明细'}
+      </summary>
       <div className="cost-visual" aria-label="成本占比"><div className="cost-stack">
         {[
           ['procurement', (procurementRmb ?? 0), '#315fbd'], ['freight', result.shippingRmb, '#5479cb'], ['fbe', result.localFeeRon * exchangeRate, '#7795d4'],
@@ -211,6 +239,6 @@ export function ProfitCalculator({ product, suggestedSalePrice = null }: { produ
       <div><dt>退货损耗（{round2(returnLossRate * 100)}%）</dt><dd>{costAmount(result.returnLossRmb / exchangeRate)}</dd></div>
       <dt className="breakdown-profit"><span>预估净利润</span><dd>{round2(result.netProfitRmb).toFixed(2)} RMB（{round2(result.netProfitRon).toFixed(2)} {currency}）</dd></dt>
       </dl></details>}
-    {!result && <p className="muted">请填写售价、采购成本及运费参数，并修正无效输入。</p>}
+    {!result && <p className="muted">请填写售价、采购成本、头程费用和 FBE 履约费，并修正无效输入。</p>}
   </Section></>;
 }

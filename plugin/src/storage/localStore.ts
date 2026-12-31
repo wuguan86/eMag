@@ -24,6 +24,7 @@ let listening = false;
 let activeWrite: Promise<void> | null = null;
 let activeBatch: Record<string, Envelope> | null = null;
 let batchDepth = 0;
+let extensionContextInvalidated = false;
 const deferredNotifications = new Set<Subscriber>();
 
 export function registerAtomicLocalGroup(names: readonly string[]) {
@@ -101,7 +102,13 @@ function updateStatus(error: string | null, saving: boolean) {
   });
 }
 
+function isExtensionContextInvalidated(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return message.includes('Extension context invalidated');
+}
+
 function scheduleWrite() {
+  if (extensionContextInvalidated) return;
   updateStatus(status.error, true);
   if (timer) clearTimeout(timer);
   timer = setTimeout(() => { void flushStorage(); }, 300);
@@ -147,6 +154,7 @@ function installListeners() {
 }
 
 export async function flushStorage(): Promise<void> {
+  if (extensionContextInvalidated) return;
   if (timer) clearTimeout(timer);
   if (activeWrite) {
     await activeWrite;
@@ -178,6 +186,14 @@ export async function flushStorage(): Promise<void> {
       updateStatus(null, pending.size > 0);
     } catch (error) {
       for (const stored of Object.values(batch)) if (stored.writeId) sentGroupWrites.delete(stored.writeId);
+      if (isExtensionContextInvalidated(error)) {
+        // 扩展热更新后旧页面无法继续调用 chrome.* API，停止重试，避免反复制造扩展错误。
+        extensionContextInvalidated = true;
+        pending.clear();
+        updateStatus('扩展已更新，请刷新侧栏后继续。', false);
+        console.info('扩展上下文已失效，已停止本地保存。');
+        return;
+      }
       console.warn('本地保存失败，输入仍保留在当前窗口。', error);
       updateStatus('保存失败，输入仍保留，请重试保存。', false);
     }
@@ -237,8 +253,14 @@ export function getLocalCell<T>(name: string, fallback: T, validate: Validator<T
       // 已有用户输入或跨窗口新数据时，迟到的读取失败不能使有效状态失效。
       if (!edited && !receivedUpdate) {
         snapshot = { ...snapshot, readFailed: true };
-        console.warn('本地数据读取失败，已使用默认值。', error);
-        updateStatus('本地数据读取失败，当前显示默认值。', false);
+        if (isExtensionContextInvalidated(error)) {
+          extensionContextInvalidated = true;
+          updateStatus('扩展已更新，请刷新侧栏后继续。', false);
+          console.info('扩展上下文已失效，已停止读取本地保存。');
+        } else {
+          console.warn('本地数据读取失败，已使用默认值。', error);
+          updateStatus('本地数据读取失败，当前显示默认值。', false);
+        }
       }
     } finally {
       snapshot = { ...snapshot, loading: false };

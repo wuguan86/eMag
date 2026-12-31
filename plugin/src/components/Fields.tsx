@@ -45,11 +45,13 @@ export function Section({ title, detail, action, id, children }: { title: string
   return <section className="section" id={id}><div className="section-heading"><h2>{title}</h2>{action ?? (detail && <span className="muted">{detail}</span>)}</div>{children}</section>;
 }
 
-export function CollapsibleGroup({ title, collapsed, onToggle, children }: {
-  title: string; collapsed: boolean; onToggle: (collapsed: boolean) => void; children: ReactNode;
+export function CollapsibleGroup({ title, summary, collapsed, onToggle, children }: {
+  title: string; summary?: ReactNode; collapsed: boolean; onToggle: (collapsed: boolean) => void; children: ReactNode;
 }) {
-  return <details className="profit-group collapsible-group" open={!collapsed} onToggle={(event) => onToggle(!event.currentTarget.open)}>
-    <summary><h3>{title}</h3></summary>
+  return <details className="profit-group collapsible-group" open={!collapsed}>
+    <summary onClick={(event) => { event.preventDefault(); onToggle(!collapsed); }}>
+      <h3>{title}</h3><span className="collapsible-summary">{summary}</span>
+    </summary>
     <div className="collapsible-group-content">{children}</div>
   </details>;
 }

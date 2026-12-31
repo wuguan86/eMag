@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { isNullableNonnegative, useLocalValue } from '../storage/hooks';
+import { packageDimensionKey } from '../storage/packageDimensions';
 import { checkEasyboxFit } from '../utils/easybox';
 import { NumberField } from './Fields';
 import { findFbeOrderMatch, volumeM3FromDimensions } from '../config/fbeRates';
@@ -14,9 +15,9 @@ export function EasyboxFields({ productId, weightKg, market = 'RO', onFbeEstimat
   onFbeEstimate: (fee: number | null) => void;
   onVolumeEstimate: (volumeM3: number | null) => void;
 }) {
-  const [length, setLength] = useLocalValue<number | null>(`package.length.${productId}`, null, isNullableNonnegative);
-  const [width, setWidth] = useLocalValue<number | null>(`package.width.${productId}`, null, isNullableNonnegative);
-  const [height, setHeight] = useLocalValue<number | null>(`package.height.${productId}`, null, isNullableNonnegative);
+  const [length, setLength] = useLocalValue<number | null>(packageDimensionKey(productId, 'length'), null, isNullableNonnegative);
+  const [width, setWidth] = useLocalValue<number | null>(packageDimensionKey(productId, 'width'), null, isNullableNonnegative);
+  const [height, setHeight] = useLocalValue<number | null>(packageDimensionKey(productId, 'height'), null, isNullableNonnegative);
   const [invalid, setInvalid] = useState<Record<string, boolean>>({});
   const dimensions = [
     { key: 'length', label: '长', value: length, onCommit: setLength },

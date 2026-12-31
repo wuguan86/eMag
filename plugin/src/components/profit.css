@@ -54,12 +54,17 @@
 .roi-tooltip { display: inline-grid; place-items: center; width: 14px; height: 14px; border: 1px solid #64748b; border-radius: 50%; color: #43536c; font-size: 9px; font-weight: 700; cursor: help; }
 .breakdown-anchor { display: inline-flex; width: max-content; align-items: center; justify-self: end; gap: 2px; padding: 2px 6px; border: 1px solid #cad8f0 !important; border-radius: 999px; background: #fff; color: #244d9b; font-size: 10px; white-space: nowrap; }
 .profit-heading-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
-.reset-product { display: inline-flex; width: max-content; flex: 0 0 auto; align-items: center; padding: 3px 7px; border: 1px solid #cbd9f5 !important; border-radius: 4px; background: #fff; color: #244d9b; font-size: 10px; white-space: nowrap; }
-.collapsible-group > summary { color: #253653; cursor: pointer; list-style-position: inside; }
-.collapsible-group > summary h3 { display: inline; margin: 0; font-size: 12px; }
-.collapsible-group > summary::marker { color: #476cae; }
+.reset-product { display: inline-flex; width: max-content; flex: 0 0 auto; align-items: center; gap: 4px; padding: 4px 8px; border: 1px solid #b9cef4 !important; border-radius: 6px; background: #f6f9ff; color: #2456a7; font-size: 10px; font-weight: 600; white-space: nowrap; transition: border-color .15s, background .15s, color .15s; }
+.reset-product:hover { border-color: #7fa5e7 !important; background: #eaf2ff; color: #17458e; }
+.collapsible-group > summary { display: flex; align-items: center; gap: 8px; color: #253653; cursor: pointer; list-style: none; }
+.collapsible-group > summary::-webkit-details-marker { display: none; }
+.collapsible-group > summary::before { content: ''; flex: 0 0 6px; height: 6px; border: solid #476cae; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
+.collapsible-group[open] > summary::before { transform: rotate(45deg); }
+.collapsible-group > summary h3 { display: inline; flex: 1 1 auto; margin: 0; font-size: 12px; }
 .collapsible-group[open] > summary { margin-bottom: 9px; }
 .collapsible-group-content { min-width: 0; }
+.collapsible-summary { display: none; flex: 0 1 auto; overflow: hidden; color: #61718b; font-size: 10px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.collapsible-group:not([open]) .collapsible-summary { display: block; }
 .formula summary { display: flex; align-items: center; justify-content: space-between; gap: 5px; }
 .formula summary::after { color: #476cae; content: '↓'; font-size: 12px; }
 .formula[open] summary::after { content: '↑'; }

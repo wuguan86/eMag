@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ProfitCalculator } from '../src/components/ProfitCalculator';
 import { ProductFollowSelling } from '../src/components/ProductFollowSelling';
@@ -67,7 +67,7 @@ describe('利润面板提交与校验', () => {
     fireEvent.focus(vat); fireEvent.change(vat, { target: { value: '5' } }); fireEvent.blur(vat);
     view.rerender(<ProfitCalculator product={{ ...product, productId: 'SITETEST', title: '更新标题' }}/>);
     expect((screen.getByLabelText('VAT 税率') as HTMLInputElement).value).toBe('5');
-    expect((screen.getByLabelText('FBE 配送费') as HTMLInputElement).value).toBe('15');
+    expect((screen.getByLabelText('FBE 履约费') as HTMLInputElement).value).toBe('15');
   });
 
   it('按类目匹配佣金，手调不受异步类目变化影响，支持恢复自动', () => {
@@ -266,7 +266,7 @@ describe('利润面板提交与校验', () => {
     const shippingMode = screen.getByLabelText('头程计费');
     fireEvent.change(shippingMode, { target: { value: 'weight' } });
     commitNumber('采购成本', '30');
-    expect(screen.getByText('填入单件重量和三边尺寸后自动测算 FBE 订单处理费')).toBeTruthy();
+    expect(screen.getByText('填入单件重量和三边尺寸后自动测算 FBE 履约费')).toBeTruthy();
     commitNumber('长', '10');
     commitNumber('宽', '47');
     commitNumber('高', '44');
@@ -283,7 +283,7 @@ describe('利润面板提交与校验', () => {
     expect(screen.getByText(/超出 Easybox 最大规格或限重/)).toBeTruthy();
     expect(fbeHint?.textContent).toContain('FBE 参考 21.8 RON · PLC-6 / 30000 g 档');
     commitNumber('宽', '190');
-    expect(fbeHint?.textContent).toBe('未匹配 PLC-1～9 档位，请手动填写 FBE 配送费');
+    expect(fbeHint?.textContent).toBe('未匹配 PLC-1～9 档位，请手动填写 FBE 履约费');
   });
 
   it('按商品个数分摊头程，并用单件重量查 FBE 费率', () => {
@@ -296,11 +296,12 @@ describe('利润面板提交与校验', () => {
     commitNumber('长', '10');
     commitNumber('宽', '10');
     commitNumber('高', '10');
-    expect((screen.getByLabelText('FBE 配送费') as HTMLInputElement).value).toBe('5.4');
+    expect((screen.getByLabelText('FBE 履约费') as HTMLInputElement).value).toBe('5.4');
   });
 
   it('三种头程模式均可输入商品个数，并按整批费用分摊到单件', () => {
     render(<ProfitCalculator product={{ ...product, productId: 'VOLUMEFREIGHT' }}/>);
+    const shipping = within(screen.getByRole('heading', { name: '模块 ① 头程费用' }).closest('details')!);
     const mode = screen.getByLabelText('头程计费');
     fireEvent.change(mode, { target: { value: 'fixed' } });
     commitNumber('采购成本', '30');
@@ -309,7 +310,7 @@ describe('利润面板提交与校验', () => {
     expect((screen.getByLabelText('商品个数') as HTMLInputElement).value).toBe('1');
     commitNumber('包干总运费', '30');
     commitNumber('商品个数', '3');
-    expect(screen.getByText('单件头程').parentElement?.querySelector('output')?.textContent).toBe('10.00 RMB');
+    expect(shipping.getByText('单件头程').parentElement?.querySelector('output')?.textContent).toBe('10.00 RMB');
     fireEvent.change(mode, { target: { value: 'volume' } });
     expect(screen.getByLabelText('商品个数')).toBeTruthy();
     expect(screen.queryByLabelText('包干总运费')).toBeNull();
@@ -320,20 +321,20 @@ describe('利润面板提交与校验', () => {
     expect(screen.getByRole('button', { name: '按包装尺寸计算' }).hasAttribute('disabled')).toBe(true);
     commitNumber('计费总体积', '0.03');
     commitNumber('每立方米运费', '1000');
-    expect(screen.getByText('单件头程').parentElement?.querySelector('output')?.textContent).toBe('10.00 RMB');
+    expect(shipping.getByText('单件头程').parentElement?.querySelector('output')?.textContent).toBe('10.00 RMB');
     commitNumber('长', '10');
     commitNumber('宽', '20');
     commitNumber('高', '30');
     fireEvent.click(screen.getByRole('button', { name: '按包装尺寸计算' }));
     expect((screen.getByLabelText('计费总体积') as HTMLInputElement).value).toBe('0.018000000000000002');
-    expect(screen.getByText('单件头程').parentElement?.querySelector('output')?.textContent).toBe('6.00 RMB');
-    expect(screen.getByText('运费 6.00 RMB')).toBeTruthy();
+    expect(shipping.getByText('单件头程').parentElement?.querySelector('output')?.textContent).toBe('6.00 RMB');
+    expect(screen.getByText('头程运费 6.00 RMB')).toBeTruthy();
     fireEvent.change(mode, { target: { value: 'weight' } });
     expect(screen.getByLabelText('商品个数')).toBeTruthy();
     expect(screen.queryByLabelText('计费总体积')).toBeNull();
     commitNumber('计费总重', '12');
     commitNumber('每公斤运费', '3');
-    expect(screen.getByText('单件头程').parentElement?.querySelector('output')?.textContent).toBe('12.00 RMB');
+    expect(shipping.getByText('单件头程').parentElement?.querySelector('output')?.textContent).toBe('12.00 RMB');
     expect(screen.getByLabelText('商品个数')).toBeTruthy();
     fireEvent.change(mode, { target: { value: 'fixed' } });
     expect(screen.getByLabelText('包干总运费')).toBeTruthy();
@@ -344,6 +345,9 @@ describe('利润面板提交与校验', () => {
   it('费用明细包含头程并按模块顺序展示', () => {
     render(<ProfitCalculator product={{ ...product, productId: 'BREAKDOWNORDER' }}/>);
     commitNumber('采购成本', '30');
+    fireEvent.change(screen.getByLabelText('头程计费'), { target: { value: 'fixed' } });
+    commitNumber('包干总运费', '10');
+    commitNumber('商品个数', '1');
     const breakdown = document.querySelector<HTMLDetailsElement>('.formula')!;
     expect(breakdown.open).toBe(false);
     expect(breakdown.querySelector('summary')?.textContent).toBe('查看费用明细');
@@ -351,25 +355,27 @@ describe('利润面板提交与校验', () => {
     expect(breakdown.open).toBe(true);
     expect(breakdown.querySelector('summary')?.textContent).toBe('收起费用明细');
     const labels = Array.from(document.querySelectorAll('.profit-breakdown dt'), (item) => item.querySelector('dd') ? item.firstChild?.textContent : item.textContent);
-    expect(labels.slice(0, 6)).toEqual([
+    expect(labels.slice(0, 8)).toEqual([
       '收入',
+      '含税售价',
+      'VAT 税额',
       '不含税售价',
       '成本与支出',
       '商品采购成本',
-      '单件头程运费',
-      'FBE 订单处理费',
+      '单件头程',
+      'FBE 履约费',
     ]);
-    expect(labels[6]).toMatch(/^仓储费（30天 · (淡季|旺季)）$/);
-    expect(labels.slice(7, 12)).toEqual([
+    expect(labels[8]).toMatch(/^仓储费（30天 · (淡季|旺季)）$/);
+    expect(labels.slice(9, 14)).toEqual([
       '平台佣金（16%）',
       '广告费（0%）',
       'Genius 费用',
       '结汇损耗（1.5%）',
-      '退货风险损耗（5%）',
+      '退货损耗（5%）',
     ]);
-    expect(labels[12]).toBe('预估净利润');
-    expect(screen.getByText('单件头程运费').parentElement?.textContent).toContain('10.00 RMB');
-    expect(screen.getByText('商品采购成本').parentElement?.textContent).toContain('30.00 RMB');
+    expect(labels[14]).toBe('预估净利润');
+    expect(within(breakdown).getByText('单件头程').parentElement?.textContent).toContain('10.00 RMB');
+    expect(within(breakdown).getByText('商品采购成本').parentElement?.textContent).toContain('30.00 RMB');
     expect(document.querySelector('.breakdown-profit')?.textContent).toContain('RMB（');
     expect(document.querySelector('.breakdown-profit')?.textContent).toMatch(/RMB（[\d.]+ RON）$/);
   });
@@ -427,7 +433,7 @@ describe('利润面板提交与校验', () => {
     expect(screen.queryByLabelText('履约模式')).toBeNull();
     expect(screen.queryByLabelText('自发货 (FBM)')).toBeNull();
     expect(screen.queryByLabelText('当地运费')).toBeNull();
-    expect(screen.getByLabelText('FBE 配送费')).toBeTruthy();
+    expect(screen.getByLabelText('FBE 履约费')).toBeTruthy();
     expect(screen.getByRole('group', { name: /商品包装尺寸/ })).toBeTruthy();
     expect(screen.queryByText(/小额订单附加费/)).toBeNull();
     expect(screen.queryByLabelText('小额订单门槛')).toBeNull();

@@ -19,7 +19,7 @@ export function ProfitResultCard({ result, onShowBreakdown }: { result: ProfitRe
         <span>ROI <span className="roi-tooltip" tabIndex={0} title="ROI = 人民币预估净利润 ÷（采购成本 + 单件头程 + FBE 履约费 + 仓储费 + Genius 费用折合人民币）× 100%">?</span> {amount(result?.roiPercent, '%')}</span>
         <span>保本售价 {result && result.breakEvenPriceRon === null ? '无可行价' : amount(result?.breakEvenPriceRon, result?.currency ?? 'RON')}</span>
         <span>头程运费 {amount(result?.shippingRmb, 'RMB')}</span>
-        <button className="breakdown-anchor" type="button" onClick={onShowBreakdown}><ArrowDown size={12}/> 明细</button>
+        {result && <button className="breakdown-anchor" type="button" onClick={onShowBreakdown}><ArrowDown size={12}/> 明细</button>}
       </div>
     </div>
   </div>;
