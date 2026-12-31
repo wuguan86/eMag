@@ -4,10 +4,12 @@ WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 SERVICE_LOG_DIRECTORY=/app/logs
 
 COPY requirements.txt .
-RUN python -m pip install --no-cache-dir -r requirements.txt \
+RUN python -m pip install -i https://mirrors.cloud.tencent.com/pypi/simple/ --no-cache-dir -r requirements.txt \
     && adduser --disabled-password --gecos '' appuser \
     && mkdir -p /app/logs && chown appuser:appuser /app/logs
 COPY app ./app
+COPY migrations ./migrations
+COPY alembic.ini ./alembic.ini
 
 USER appuser
 EXPOSE 8000

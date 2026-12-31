@@ -1,0 +1,24 @@
+version: '3.8'
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: emag-gpsr-admin-c1
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "127.0.0.1:8001:8000"
+    volumes:
+      - gpsr-logs:/app/logs
+    networks:
+      - emag-backend
+
+networks:
+  emag-backend:
+    external: true
+
+volumes:
+  gpsr-logs:

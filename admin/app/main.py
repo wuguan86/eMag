@@ -1,4 +1,5 @@
 import logging
+import os
 from collections.abc import Awaitable
 from contextlib import asynccontextmanager
 from time import perf_counter
@@ -7,8 +8,11 @@ from typing import TypeVar
 import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from .auth.routes import router as admin_auth_router
+from .database import create_database_engine, create_session_factory
 from .model import ModelError, NameModel
 from .names import RefinedName, RefineRequest, TranslatedNames, TranslateRequest
 from .settings import Settings
@@ -26,9 +30,21 @@ def create_app(settings: Settings | None = None, *, model_transport: httpx.Async
         async with service_logging() as operation_logger, httpx.AsyncClient(transport=model_transport, timeout=15) as client:
             application.state.operation_logger = operation_logger
             application.state.name_model = NameModel(config, client)
+            application.state.admin_mfa_encryption_key = config.admin_mfa_encryption_key
+            engine = create_database_engine(config.database_url) if config.database_url else None
+            application.state.session_factory = create_session_factory(engine) if engine else None
             yield
+            if engine:
+                engine.dispose()
 
     application = FastAPI(title='GPSR 品名服务', lifespan=lifespan)
+    application.include_router(admin_auth_router)
+    cors_origins = settings.allowed_origins if settings else tuple(
+        origin.strip().rstrip('/') for origin in os.getenv('CORS_ALLOWED_ORIGINS', '').split(',')
+        if origin.strip())
+    if cors_origins:
+        application.add_middleware(CORSMiddleware, allow_origins=list(cors_origins),
+                                   allow_methods=['GET', 'POST'], allow_headers=['Authorization', 'Content-Type'])
 
     @application.exception_handler(RequestValidationError)
     async def invalid_request(_request: Request, error: RequestValidationError) -> JSONResponse:

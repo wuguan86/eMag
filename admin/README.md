@@ -30,17 +30,36 @@ Invoke-RestMethod http://127.0.0.1:8000/health
 
 ## 云服务器部署
 
-在云服务器的 `admin` 目录创建并填写 `.env`，将容器端口绑定到本机，由 Nginx 提供 HTTPS 公网入口。品名接口匿名访问，公网流量必须经过启用 IP 限流的 Nginx，不要直接暴露 Uvicorn 端口。
+在云服务器的 `admin` 目录创建并填写 `.env`，将容器端口绑定到本机，由 Nginx 提供 HTTPS 公网入口。品名接口匿名访问，公网流量必须经过启用 IP 限流的 Nginx，不要直接暴露 Uvicorn 端口。数据库使用独立的 `emag_toolbox`，不得复用其他项目的数据库或数据库账号。
 
 ```sh
 chmod 600 .env
-docker build -t emag-gpsr-admin .
-docker run -d --name emag-gpsr-admin --restart unless-stopped \
-  --env-file .env -p 127.0.0.1:8000:8000 emag-gpsr-admin
-curl -fsS http://127.0.0.1:8000/health
+docker network create emag-backend
+docker network connect emag-backend mysql-server
+docker exec -it mysql-server mysql -uroot -p
+# 在 MySQL 提示符执行，应用账号只获得新库权限
+CREATE DATABASE emag_toolbox CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER 'emag_app'@'%' IDENTIFIED BY '替换为运行账号强密码';
+CREATE USER 'emag_migrator'@'%' IDENTIFIED BY '替换为迁移账号强密码';
+GRANT SELECT, INSERT, UPDATE, DELETE ON emag_toolbox.* TO 'emag_app'@'%';
+GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, DROP, INDEX, REFERENCES ON emag_toolbox.* TO 'emag_migrator'@'%';
+CREATE USER 'emag_backup'@'%' IDENTIFIED BY '替换为备份账号强密码';
+GRANT SELECT, SHOW VIEW, TRIGGER ON emag_toolbox.* TO 'emag_backup'@'%';
+FLUSH PRIVILEGES;
+EXIT;
+
+# 生成 ADMIN_MFA_ENCRYPTION_KEY 后，将两个数据库连接和密钥写入权限为 600 的 .env。
+python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+docker compose build
+docker compose run --rm app alembic upgrade head
+docker compose run --rm -it app python -m app.bootstrap_admin
+docker compose up -d
+curl -fsS http://127.0.0.1:8001/health
 ```
 
-将下面的 Nginx 配置加入 `http` 上下文，例如放到由它加载的站点配置文件中。替换域名和证书路径，再用 `nginx -t` 检查并重新加载。API 每个客户端 IP 限 10 次/分钟，支持最多 3 个额外突发请求。
+Compose 中的外部网络 `emag-backend` 需预先存在，MySQL 容器也要加入该网络。首次部署按上面的顺序构建镜像、执行迁移、初始化管理员，再启动应用。以后更新在新代码上传完成后运行 `docker compose build`、`docker compose run --rm app alembic upgrade head` 和 `docker compose up -d`。迁移在应用启动之前执行。C1 服务绑定本机 8001，原 8000 服务可先保留用于回退。启动后验证 `/health`、匿名品名接口和管理员登录。管理员通过 `/api/v1/admin/auth/login` 提交用户名、密码和 TOTP 动态码，后续管理请求携带短期 Bearer 会话令牌。
+
+将下面的 Nginx 规则并入现有 HTTPS 站点配置，在 `http` 上下文定义限流区。`server_name` 和证书路径必须使用已配置的真实域名。请求体限制为 16 KiB，代理只开放健康检查、现有品名接口和 C1 管理认证路径，其余路径返回 404。管理认证接口每个 IP 限 10 次/分钟并允许最多 3 个突发请求。
 
 ```nginx
 limit_req_zone $binary_remote_addr zone=gpsr_api:10m rate=10r/m;
@@ -50,18 +69,24 @@ server {
     server_name gpsr.example.com;
     ssl_certificate     /etc/letsencrypt/live/gpsr.example.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/gpsr.example.com/privkey.pem;
-    client_max_body_size 32k;
+    client_max_body_size 16k;
     access_log off;
 
     location = /health {
-        proxy_pass http://127.0.0.1:8000;
+        proxy_pass http://127.0.0.1:8001;
+    }
+
+    location ~ ^/api/v1/admin/auth/(login|me|logout)$ {
+        limit_req zone=gpsr_api burst=3 nodelay;
+        limit_req_status 429;
+        proxy_pass http://127.0.0.1:8001;
     }
 
     location ~ ^/api/v1/gpsr/names/(refine|translate)$ {
         limit_req zone=gpsr_api burst=3 nodelay;
         limit_req_status 429;
         proxy_read_timeout 25s;
-        proxy_pass http://127.0.0.1:8000;
+        proxy_pass http://127.0.0.1:8001;
     }
 
     location / {
@@ -70,6 +95,25 @@ server {
 }
 ```
 
+切换前在测试域名或本机通过 `127.0.0.1:8001` 验证品名 API 和管理登录。执行 `nginx -t` 后 reload，确认公网健康检查、品名 API 和 CORS 正常，再停止旧的 `emag-gpsr-admin` 容器。回退时将 Nginx upstream 改回 8000 并 reload，保留新数据库迁移记录供修复，不删除新库。
+
+设置 `CORS_ALLOWED_ORIGINS` 为官网和管理端的完整来源地址，多个来源用逗号分隔，不带路径且不使用 `*`。仓库现有官网来源是 `https://emag.toutouapp.cn`。管理端若使用独立域名，需将该真实 HTTPS 来源加入环境变量后重启。Nginx 变更先运行 `nginx -t`，通过后再 reload。
+
+### 数据库迁移、备份和恢复
+
+迁移由 Alembic 记录在 `alembic_version` 中。首次空库和后续升级使用同一命令，重复执行 `alembic upgrade head` 不会重复建表。执行迁移前先备份专属业务库：
+
+```sh
+mysqldump --single-transaction --routines --triggers \
+  -h 127.0.0.1 -P 3306 -u emag_backup -p emag_toolbox > emag_toolbox-$(date -u +%Y%m%dT%H%M%SZ).sql
+```
+
+恢复到隔离的空库时先创建目标库，再导入备份并确认关键表和记录数。MySQL DDL 可能隐式提交，失败迁移不能假定自动回滚。停止应用写入，保留失败输出及数据库备份，检查 `alembic_version` 和受影响表；优先修复迁移后重新运行升级。若部分 DDL 已落库且无法安全前滚，恢复备份到隔离库验证后再切换，禁止直接删除版本记录或在生产库盲目重跑手工 SQL。
+
+数据库管理员、迁移账号、应用账号和备份账号分离。将现有 `mysql-server` 和新服务加入独立的 Docker 用户网络，容器之间通过 `mysql-server:3306` 通信，MySQL 不需要新增公网端口。运行服务只使用 `DATABASE_URL` 中的 DML 账号，Alembic 只使用 `MIGRATION_DATABASE_URL` 中的迁移账号。备份账号仅用于备份。
+
+管理员 MFA 密钥用于加密数据库中的 TOTP 秘钥，必须持久备份并与数据库备份分开保存。丢失密钥会令现有管理员无法登录，需要通过受控恢复流程重新初始化 MFA。
+
 ## 30 天应用日志
 
 更新本次代码并重启服务后，品名服务按 UTC 日期将操作类型、成功状态或错误状态码及耗时写入 `logs/gpsr-YYYY-MM-DD.log`。默认保留当天及此前 29 个自然日，启动、请求写入以及每日 UTC 零点都会清理过期文件。应用日志字段仅包含固定操作描述、状态和耗时。
@@ -77,9 +121,7 @@ server {
 日志目录默认位于 `admin/logs`，可通过 `SERVICE_LOG_DIRECTORY` 设置。Docker 镜像已为非 root 应用用户准备 `/app/logs`。需要容器重建后延续日志时，可为该目录挂载命名卷。
 
 ~~~sh
-docker run -d --name emag-gpsr-admin --restart unless-stopped \
-  --env-file .env -p 127.0.0.1:8000:8000 \
-  --mount source=emag-gpsr-logs,target=/app/logs emag-gpsr-admin
+docker compose up -d
 ~~~
 
 自有服务的清理范围为该目录下的 `gpsr-YYYY-MM-DD.log`。原有容器输出日志、Nginx 错误日志、云平台日志及模型平台的数据保存需要分别核实与配置。上方示例关闭了 Nginx 访问日志，Uvicorn 启动命令也关闭访问日志。将日志策略写入公开政策前应确认已在线部署并生效。
@@ -105,5 +147,8 @@ npm run build
 | `GET /health`                       | 空                                        | `{"status":"ok"}`                |
 | `POST /api/v1/gpsr/names/refine`    | `{"name":"商品原标题","sourceLanguage":"zh-CN"}` | `{"name":"短品名"}`                 |
 | `POST /api/v1/gpsr/names/translate` | `{"name":"短品名","sourceLanguage":"zh-CN"}` | 包含 `zh`、`ro`、`bg`、`hu` 的 JSON 对象 |
+| `POST /api/v1/admin/auth/login`     | 用户名、密码和 TOTP 动态码                         | 短期 Bearer 会话令牌                   |
+| `GET /api/v1/admin/auth/me`         | Bearer 管理员会话                             | 当前管理员 ID 和角色                     |
+| `POST /api/v1/admin/auth/logout`    | Bearer 会话                                | 撤销当前会话并写入审计                      |
 
 两个 POST 接口匿名访问，由反向代理按客户端 IP 限流。提炼支持最长 2000 字符的标题，`sourceLanguage` 可填 `null`。翻译支持最长 160 字符的单行品名，原文语言可选 `zh-CN`、`ro`、`bg`、`hu`、`en`。如果原文语言与某个输出字段相同，该字段直接复用品名。
