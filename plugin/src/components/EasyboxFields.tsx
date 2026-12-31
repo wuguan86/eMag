@@ -52,7 +52,7 @@ export function EasyboxFields({ productId, weightKg, market = 'RO', onFbeEstimat
       {market !== 'RO' ? '当前站点 FBE 费率未核实，请手动填写费用'
         : packageInputComplete && fbeMatch ? <><span>FBE 参考 {fbeMatch.orderFeeRon} RON · {fbeMatch.plc} / {fbeMatch.weightBandG} g 档</span>{' · '}
         <small title={`取回费 ${fbeMatch.removalFeeRon} RON，销毁费 ${fbeMatch.disposalFeeRon} RON`}>取回 {fbeMatch.removalFeeRon} RON · 销毁 {fbeMatch.disposalFeeRon} RON</small></>
-        : packageInputComplete ? '未匹配 PLC-1～9 档位，请手动填写 FBE 配送费' : '填入单件重量和三边尺寸后自动测算 FBE 订单处理费'}
+        : packageInputComplete ? '未匹配 PLC-1～9 档位，请手动填写 FBE 履约费' : '填入单件重量和三边尺寸后自动测算 FBE 履约费'}
     </p>
   </fieldset>;
 }

@@ -1,5 +1,6 @@
 import type { ProfitInput, ProfitResult, ProfitSettings } from '../types';
 import { marketCurrencies } from './emagMarket';
+import { geniusBands } from '../config/geniusRates';
 
 export const round2 = (value: number) => Math.round((Number(value) + Number.EPSILON) * 100) / 100;
 
@@ -88,4 +89,31 @@ export function findMaximumProcurementRmb(input: ProfitInput, targetMarginRate: 
   const roundedMaximum = Math.floor((maximumInRmb + Number.EPSILON) * 100) / 100;
   const candidate = { ...input, procurementRmb: roundedMaximum };
   return (calculateProfit(candidate)?.marginPercent ?? -Infinity) + 1e-9 >= targetMarginRate * 100 ? roundedMaximum : null;
+}
+
+// 反推最低售价时按分枚举，逐档验证 Genius 费率变化，确保返回价满足目标净利率。
+export function minimumPrice(input: ProfitInput, autoGenius: boolean, target: number): number | null {
+  if (!Number.isFinite(target) || target < 0 || target > 100) return null;
+  const bands = autoGenius && input.geniusEnabled && input.market === 'RO'
+    ? geniusBands : [{ minimum: 0, fee: input.geniusFeeRon ?? 0 }];
+  for (const [index, band] of bands.entries()) {
+    const reachesTarget = (cents: number) => {
+      const result = calculateProfit({ ...input, priceRon: cents / 100, geniusFeeRon: band.fee });
+      return result !== null && result.marginPercent + 1e-10 >= target;
+    };
+    let low = Math.max(1, band.minimum * 100);
+    const ceiling = bands[index + 1]?.minimum;
+    let high = ceiling ? ceiling * 100 - 1 : low;
+    if (!ceiling) {
+      while (!reachesTarget(high) && high < Number.MAX_SAFE_INTEGER) high = Math.min(high * 2, Number.MAX_SAFE_INTEGER);
+    }
+    if (!reachesTarget(high)) continue;
+    while (low < high) {
+      const middle = low + Math.floor((high - low) / 2);
+      if (reachesTarget(middle)) high = middle;
+      else low = middle + 1;
+    }
+    return low / 100;
+  }
+  return null;
 }
