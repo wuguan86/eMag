@@ -5,8 +5,14 @@ import { publicPages } from './src/publicPages.ts';
 
 export default defineConfig(({ mode }) => {
   const environment = loadEnv(mode, process.cwd(), 'VITE_');
+  const gpsrApiTarget = environment.VITE_GPSR_API_ORIGIN?.trim() || 'https://emag.toutouapp.cn';
   return {
-    server: { fs: { allow: ['.', '../plugin/src', '../plugin/node_modules'] } },
+    server: {
+      fs: { allow: ['.', '../plugin/src', '../plugin/node_modules'] },
+      proxy: {
+        '/api/v1/gpsr/names': { target: gpsrApiTarget, changeOrigin: true, secure: true },
+      },
+    },
     resolve: { dedupe: ['react', 'react-dom'] },
     plugins: [react(), prerenderPublicPages()],
     define: {

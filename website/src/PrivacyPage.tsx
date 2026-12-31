@@ -21,7 +21,7 @@ export function PrivacyPage() {
       </section>
       <section>
         <h2>2. 你主动使用品名提炼与翻译时</h2>
-        <p>点击品名提炼或翻译功能后，扩展会将本次处理的商品名称及已知的原文语言发送至 <code>emag.toutouapp.cn</code>，通过阿里云百炼提供的语言模型服务完成推理，具体模型可能随服务优化调整。运营方声明不会将请求内容用于模型训练。请求不会包含你的企业资料、采购成本或店铺账号信息。</p>
+        <p>在官网 GPSR 标签生成器或扩展中点击品名提炼、翻译功能后，产品会将本次处理的商品名称及已知的原文语言发送至 <code>emag.toutouapp.cn</code>，通过阿里云百炼提供的语言模型服务完成推理，具体模型可能随服务优化调整。运营方声明不会将请求内容用于模型训练。请求不会包含你的企业资料、采购成本或店铺账号信息。官网的商品表单和企业模板按原设计保存在当前浏览器，本机完成标签预览与导出。</p>
         <p>自有服务应用日志记录固定的操作类型、成功或错误状态及耗时，按 UTC 自然日配置保留最近 30 天，且不包含商品名称。云平台、网络接入层和模型服务可能另有日志或数据保存规则，应以相关服务的实际配置及条款为准。</p>
       </section>
       <section>
@@ -39,7 +39,7 @@ export function PrivacyPage() {
             <tr><td><code>sidePanel</code></td><td>在浏览器侧边栏打开卖家工具。</td></tr>
             <tr><td><code>emag.ro</code>、<code>emag.bg</code>、<code>emag.hu</code></td><td>展示商品助手并读取商品信息。</td></tr>
             <tr><td><code>air.1688.com</code> / <code>detail.1688.com</code></td><td>执行你发起的图片搜索，或读取你主动导入的商品标题和属性。</td></tr>
-            <tr><td><code>emag.toutouapp.cn</code></td><td>发送你主动发起的品名提炼和翻译请求。</td></tr>
+            <tr><td><code>emag.toutouapp.cn</code></td><td>接收官网或扩展中你主动发起的品名提炼和翻译请求。</td></tr>
           </tbody>
         </table>
       </section>

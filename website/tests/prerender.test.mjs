@@ -15,7 +15,7 @@ const contentByPath = [
   ['/guides/gpsr/', 'guides/gpsr/index.html', ['GPSR 商品安全与标签准备指南', '追溯标签填写示例', '2026-12-A', '常见问题']],
   ['/tools/storage-calculator/', 'tools/storage-calculator/index.html', ['eMAG 仓储费用计算器', '仓储天数', '常见问题']],
   ['/tools/genius-calculator/', 'tools/genius-calculator/index.html', ['eMAG Genius 费用计算器', '单件 Genius 费用', '常见问题']],
-  ['/tools/gpsr-label/', 'tools/gpsr-label/index.html', ['GPSR 标签生成器', '生产批次', '导出 PDF', '导出 PNG', '常见问题']],
+  ['/tools/gpsr-label/', 'tools/gpsr-label/index.html', ['GPSR 标签生成器', '产品编号', '产品尺寸 · 选填', '欧盟责任人 · EU REP', '制造商 · Manufacturer', '导出 PDF', '导出 PNG', '常见问题']],
 ];
 
 test('官网构建将各公开页面的正文、元数据和站点地图写入产物', async () => {

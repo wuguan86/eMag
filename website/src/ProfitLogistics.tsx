@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { checkEasyboxFit } from '../../plugin/src/utils/easybox';
+import { EasyboxStatus } from './EasyboxStatus';
 import { amount, money, type Change, type estimate, type estimateShipping, type Fees, type Shipping } from './fees';
 
 type Estimate = ReturnType<typeof estimate>;
@@ -46,7 +46,6 @@ export function ProfitLogistics({ values, change, result, shipping, freight, upd
 }) {
   const { mode } = shipping;
   const byWeight = mode === 'weight';
-  const fit = checkEasyboxFit(amount(values.length) * 10, amount(values.width) * 10, amount(values.height) * 10, amount(values.weight));
   const { volume, band } = result;
   const ro = values.market === 'RO';
   const automatic = Number.isFinite(freight.estimated);
@@ -80,15 +79,10 @@ export function ProfitLogistics({ values, change, result, shipping, freight, upd
       <h2>模块 ② 尾程费用</h2>
       <div className="form-grid">
         <EditableFee name="fbe" values={values} change={change} result={result}/>
-        <div className="locker-fit">Easybox 自提柜
-          <div><span className={fit === 'oversize' ? 'oversize' : fit === 'incomplete' ? '' : 'fits'}>
-            {fit === 'incomplete' ? '待补充重量和尺寸' : fit === 'oversize' ? '超出规格或 20 kg 限重'
-              : `可进 Easybox（${fit === 'small' ? '小格' : fit === 'medium' ? '中格' : '大格'}）`}
-          </span></div>
-        </div>
+        <EasyboxStatus values={values}/>
       </div>
       <p>{!ro ? '当前站点 FBE 费率未核实，请按合同填写。'
-        : band ? `FBE 参考 ${band.orderFeeRon} RON · ${band.plc} / ${band.weightBandG} g 档 · 取回 ${band.removalFeeRon} RON · 销毁 ${band.disposalFeeRon} RON`
+        : band ? `FBE 参考 ${band.orderFeeRon} RON · ${band.plc} / ${band.weightBandG} g 档 · 取回费 ${band.removalFeeRon} RON · 销毁费 ${band.disposalFeeRon} RON`
         : !volume || !(amount(values.weight) > 0) ? '填入单件重量和三边尺寸后自动测算 FBE 履约费。' : '未匹配 PLC-1～9 档位，请手动填写 FBE 履约费。'}</p>
     </section>
     <section className="module-section storage-section">

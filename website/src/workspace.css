@@ -103,6 +103,18 @@
 .toolbar button { flex: none; color: var(--blue); padding: 8px 0; }
 .toolbar select { flex: 1; margin-top: 0; }
 .wide { grid-column: 1/-1; }
+.workspace textarea {
+  display: block; width: 100%; min-height: 82px; margin-top: 8px; padding: 10px 12px;
+  border: 1px solid #cedaeb; border-radius: 7px; background: white; color: var(--ink);
+  font: inherit; font-size: 15px; resize: vertical;
+}
+.workspace textarea:focus, .workspace .gpsr-name-actions button:focus-visible {
+  outline: 2px solid #3b73ff; outline-offset: 2px;
+}
+.gpsr-name-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 0; }
+.gpsr-name-actions button { min-height: 40px; padding: 8px 12px; border: 1px solid #cddcfb; border-radius: 7px; color: var(--blue); }
+.gpsr-name-actions button:hover:not(:disabled) { background: #eff6ff; }
+.label-editor .form-grid > p[role="status"] { margin: 0; }
 .target-grid { grid-template-columns: repeat(2,minmax(0,1fr)); align-items: end; }
 .package-volume { color: var(--muted); font-size: 13px; }
 .package-sides { grid-template-columns: repeat(3,minmax(0,1fr)); }
@@ -113,8 +125,18 @@ span.estimate-state { color: var(--muted); }
 .estimate-field .number-box { white-space: nowrap; }
 .locker-fit { font-size: 14px; font-weight: 600; }
 .locker-fit > div { display: flex; align-items: center; min-height: 43px; margin-top: 8px; font-size: 13px; color: var(--muted); }
-.locker-fit .fits, .locker-fit .oversize { padding: 5px 8px; border-radius: 6px; color: #08785d; background: #e8f7f1; }
+.locker-fit span { padding: 5px 10px; border-radius: 999px; background: #f3f7fc; }
+.locker-fit .fits { color: #08785d; background: #e8f7f1; }
 .locker-fit .oversize { color: #a8322b; background: #fff0ee; }
+:is(.editor section, .inspector) > .locker-fit { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin-top: 14px; }
+:is(.editor section, .inspector) > .locker-fit > div { margin: 0; min-height: 0; }
+.tool-article.fbe-reference { padding-bottom: 0; }
+.fbe-reference p { margin: 10px 0 16px; color: var(--muted); }
+.fbe-reference > div { overflow-x: auto; }
+.fbe-reference table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.fbe-reference :is(th, td) { padding: 9px 12px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--line); }
+.fbe-reference th:first-child { text-align: left; }
+.fbe-reference thead { background: #f3f7fc; }
 .fixed-freight { display: flex; align-items: center; justify-content: space-between; }
 .workspace .fixed-freight output { margin: 0; width: auto; height: auto; font-weight: 600; padding: 0; border: none; }
 .target-grid > :first-child { grid-column: 1/-1; }

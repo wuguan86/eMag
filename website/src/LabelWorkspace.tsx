@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import type { Company, GpsrLabelDraft } from '../../plugin/src/types';
+import { useEffect, useRef, useState } from 'react';
+import type { Company, GpsrLabelDraft, ProductNameLanguage } from '../../plugin/src/types';
 import { GpsrLabelPreview } from '../../plugin/src/components/GpsrLabelPreview';
 import { GpsrLabelSettings } from '../../plugin/src/components/GpsrLabelSettings';
 import { createDefaultGpsrLabelDraft, gpsrLabelLanguages } from '../../plugin/src/utils/gpsrLabel';
@@ -7,6 +7,9 @@ import { gs1Ean13Warning, isValidEan13 } from '../../plugin/src/utils/gpsrBarcod
 import { materialOptions } from '../../plugin/src/utils/gpsrMaterials';
 import { exportGpsrLabel } from '../../plugin/src/utils/pdf/gpsrLabel';
 import { exportGpsrLabelImage } from '../../plugin/src/utils/gpsrLabelImage';
+import { labelNameLimit, productTitleLimit } from '../../plugin/src/utils/gpsrNameProtocol';
+import { productNameLanguages } from '../../plugin/src/utils/productNameSource';
+import { refineWebsiteProductName, translateWebsiteProductName } from './gpsrProductNameService';
 
 const blank = { name: '', email: '', address: '', phone: '' };
 const languages = { zh: '中文 · 仅供核对', ro: '罗马尼亚语 RO', bg: '保加利亚语 BG', hu: '匈牙利语 HU' };
@@ -80,6 +83,9 @@ export default function LabelWorkspace() {
   const [valid, setValid] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [nameAction, setNameAction] = useState<'refine' | 'translate' | null>(null);
+  const [nameMessage, setNameMessage] = useState('');
+  const nameOperation = useRef(0);
   const data = { draft, manufacturer, euRep, separateBatch: true };
   function update<K extends keyof GpsrLabelDraft>(key: K, value: GpsrLabelDraft[K]) {
     setDraft(current => ({ ...current, [key]: value }));
@@ -96,16 +102,85 @@ export default function LabelWorkspace() {
   }
 
   const custom = draft.customMaterial ?? { ro: '', bg: '', hu: '' };
+  function updateNameSource(value: NonNullable<GpsrLabelDraft['productNameSource']>) {
+    nameOperation.current += 1;
+    setNameAction(null);
+    setNameMessage('原文或语言已更新，请核对品名后重新翻译。');
+    setDraft(current => ({ ...current, productNameSource: value, productNameRefined: '',
+      productName: { zh: '', ro: '', bg: '', hu: '' } }));
+  }
+  function updateShortName(value: string) {
+    nameOperation.current += 1;
+    setNameAction(null);
+    setNameMessage('短品名已更新，请重新翻译。');
+    setDraft(current => ({ ...current, productNameRefined: value }));
+  }
+  async function refineName() {
+    const operation = ++nameOperation.current;
+    const source = draft.productNameSource ?? { text: draft.productName.zh, language: 'zh-CN' as const };
+    setNameAction('refine');
+    setNameMessage('正在提炼短品名…');
+    try {
+      const refined = await refineWebsiteProductName(source.text, source.language);
+      if (operation !== nameOperation.current) return;
+      setDraft(current => ({ ...current, productNameSource: source, productNameRefined: refined }));
+      setNameMessage('短品名已填入，请核对后翻译。');
+    } catch (error) {
+      if (operation === nameOperation.current) setNameMessage(error instanceof Error ? error.message : '提炼失败，请重试或手填短品名。');
+    } finally {
+      if (operation === nameOperation.current) setNameAction(null);
+    }
+  }
+  async function translateNames() {
+    const operation = ++nameOperation.current;
+    const source = draft.productNameSource ?? { text: draft.productName.zh, language: 'zh-CN' as const };
+    setNameAction('translate');
+    setNameMessage('正在请求翻译…');
+    try {
+      const translated = await translateWebsiteProductName(draft.productNameRefined?.trim() || source.text, source.language);
+      if (operation !== nameOperation.current) return;
+      setDraft(current => ({ ...current, productNameSource: source, productName: translated }));
+      setNameMessage('中文对照和三语品名已填入，请核对后再导出。');
+    } catch (error) {
+      if (operation === nameOperation.current) setNameMessage(error instanceof Error ? error.message : '翻译失败，请稍后重试。');
+    } finally {
+      if (operation === nameOperation.current) setNameAction(null);
+    }
+  }
   return <div className="work-area"><div className="section-wrap workspace label-editor">
     <div className="editor" onChange={() => setMessage('')}>
       <section><h2>商品信息</h2>
-        <p>填写中文及三个销售市场的品名。仅主动保存的企业模板会保留在本机，离开页面前请导出。</p>
+        <p>填写商品原标题，提炼可编辑的短品名，再生成中文对照与三语品名。仅主动保存的企业模板会保留在本机，离开页面前请导出。</p>
         <div className="form-grid">
+          <label className="wide">商品原始品名<textarea maxLength={productTitleLimit} rows={3}
+            value={draft.productNameSource?.text ?? draft.productName.zh}
+            onChange={event => updateNameSource({ text: event.target.value, language: draft.productNameSource?.language ?? 'zh-CN' })}/></label>
+          <label>原文语言<select value={draft.productNameSource?.language ?? 'zh-CN'}
+            onChange={event => updateNameSource({ text: draft.productNameSource?.text ?? draft.productName.zh,
+            language: event.target.value as ProductNameLanguage | '' })}>
+            <option value="">请选择原文语言</option>
+            {productNameLanguages.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+          </select></label>
+          <label>短品名<input maxLength={labelNameLimit} value={draft.productNameRefined ?? ''}
+            placeholder="可编辑，留空时翻译原标题" onChange={event => updateShortName(event.target.value)}/></label>
+          <div className="wide gpsr-name-actions">
+            <button type="button" disabled={Boolean(nameAction) || !draft.productNameSource?.text.trim()} onClick={() => { void refineName(); }}>
+              {nameAction === 'refine' ? '正在提炼…' : '提炼品名'}
+            </button>
+            <button type="button" disabled={Boolean(nameAction) || !(draft.productNameRefined?.trim() || draft.productNameSource?.text.trim()) || !draft.productNameSource?.language}
+              onClick={() => { void translateNames(); }}>
+              {nameAction === 'translate' ? '正在翻译…' : '翻译并生成三语品名'}
+            </button>
+          </div>
+          {nameMessage && <p className="wide" role="status">{nameMessage}</p>}
           {(['zh', ...gpsrLabelLanguages] as const).map(key => <label key={key}>{languages[key]}
-            <input maxLength={250} value={draft.productName[key]} onChange={event => update('productName', { ...draft.productName, [key]: event.target.value })}/>
+            <input maxLength={labelNameLimit} value={draft.productName[key]} onChange={event => {
+              nameOperation.current += 1;
+              setNameAction(null);
+              update('productName', { ...draft.productName, [key]: event.target.value });
+              setNameMessage('');
+            }}/>
           </label>)}
-          <label>产品型号<input value={draft.model} maxLength={120} onChange={event => update('model', event.target.value)}/></label>
-          <label>生产批次 · 选填<input value={draft.batch} maxLength={120} onChange={event => update('batch', event.target.value)}/></label>
           <label className="wide">产品材质<select value={draft.material} onChange={event => update('material', event.target.value as GpsrLabelDraft['material'])}>
             <option value="">选择材质</option>
             {materialOptions.map(item => <option key={item.id} value={item.id}>{item.label} · {item.en}</option>)}
@@ -114,17 +189,19 @@ export default function LabelWorkspace() {
           {draft.material === 'custom' && gpsrLabelLanguages.map(key => <label key={key}>材质 {key.toUpperCase()}
             <input maxLength={120} value={custom[key]} onChange={event => update('customMaterial', { ...custom, [key]: event.target.value })}/>
           </label>)}
+          <label>产品编号<input value={draft.model} maxLength={80} onChange={event => update('model', event.target.value)}/></label>
+          <label>产品尺寸 · 选填<input value={draft.productSize ?? ''} maxLength={80} onChange={event => update('productSize', event.target.value)}/></label>
         </div>
       </section>
-      <CompanyEditor role="manufacturer" value={manufacturer} onChange={setManufacturer}/>
       <CompanyEditor role="euRep" value={euRep} onChange={setEuRep}/>
+      <CompanyEditor role="manufacturer" value={manufacturer} onChange={setManufacturer}/>
       <section><h2>商品追溯</h2>
         <div className="form-grid">
           <label>EAN-13 / 内部追溯码<input value={draft.ean13} maxLength={120} onChange={event => update('ean13', event.target.value)}/></label>
           <label>说明书或安全声明网址<input type="url" placeholder="https://" value={draft.manualUrl} maxLength={2000} onChange={event => update('manualUrl', event.target.value)}/></label>
         </div>
         {draft.ean13 && <p>{isValidEan13(draft.ean13) ? 'EAN-13 校验位正确。' : gs1Ean13Warning}</p>}
-        <p>可打印的追溯码使用 Code 128，过长或无法编码时改印文字。网址生成二维码。</p>
+        <p>生产批次可作为内部追溯标识填写在追溯码中。可打印的追溯码使用 Code 128，过长或无法编码时改印文字。网址生成二维码。</p>
       </section>
       <GpsrLabelSettings draft={draft} onField={update}/>
     </div>

@@ -1,10 +1,10 @@
 # eMAG 卖家工具箱官网
 
-独立的静态站点，使用 Vite、React、TypeScript 和 Lucide。首页、隐私政策、利润、佣金、FBE、仓储、Genius、GPSR 标签六个工具及 GPSR 指南分别构建到对应的目录页，另生成 `sitemap.xml` 和 `robots.txt`。其中 `privacy.html` 是官网和 Chrome 商店共用的唯一完整公开政策，插件入口也直接打开此地址。网站不连接扩展后台或 GPSR API。
+独立的静态站点，使用 Vite、React、TypeScript 和 Lucide。首页、隐私政策、利润、佣金、FBE、仓储、Genius、GPSR 标签六个工具及 GPSR 指南分别构建到对应的目录页，另生成 `sitemap.xml` 和 `robots.txt`。其中 `privacy.html` 是官网和 Chrome 商店共用的唯一完整公开政策，插件入口也直接打开此地址。官网 GPSR 标签的品名提炼和翻译使用同源的 `/api/v1/gpsr/names/` 接口，部署时由官网 HTTPS 域名将该路径转发到已配置限流的 GPSR 品名服务。其余官网工具为本机静态计算或排版。
 
 官网的利润计算器在构建时直接引用同一仓库的 `plugin/src/utils/profit.ts` 和 `plugin/src/utils/emagMarket.ts`。本地开发和构建请保留相邻的 `plugin/src` 目录。RO 使用 RON，BG 使用 EUR，HU 使用 HUF。采购与头程以人民币输入，每单位当地货币对应人民币的汇率由卖家填写。费率、VAT 和结算口径须对照真实合同和最新资料核对。输入仅用于当前浏览器的本地计算。
 
-官网与插件共用类目表、RO 履约与仓储规则、Genius 档位、GPSR 排版及离线字体。首次安装须同时安装相邻 plugin 的锁定依赖。标签编辑器、字体、类目表按需加载，字体许可见 /licenses/ 下的文本文件。RO 仓储按所选季节、最终库龄估算，BG 和 HU 费用手填。反推售价以 0.01 当地货币为步长分档计算。跨工具带入使用当前标签页的 sessionStorage，读取即清除。企业模板由用户主动保存至 localStorage。未接入云端翻译。
+官网与插件共用类目表、RO 履约与仓储规则、Genius 档位、GPSR 排版及离线字体。首次安装须同时安装相邻 plugin 的锁定依赖。标签编辑器、字体、类目表按需加载，字体许可见 /licenses/ 下的文本文件。RO 仓储按所选季节、最终库龄估算，BG 和 HU 费用手填。反推售价以 0.01 当地货币为步长分档计算。跨工具带入使用当前标签页的 sessionStorage，读取即清除。企业模板由用户主动保存至 localStorage。官网 GPSR 品名提炼和翻译使用插件同一品名服务。
 
 ## 本地开发
 
@@ -14,11 +14,12 @@ npm ci
 npm run dev
 ```
 
-浏览器打开 Vite 输出的本地地址。安装按钮默认指向插件的 Chrome 应用商店详情页。如需更换地址，可在 `.env.local` 中设置，字段示例见 `.env.example`。
+浏览器打开 Vite 输出的本地地址。Vite 将 `/api/v1/gpsr/names/` 请求代理到线上品名服务，和插件共用服务端模型。部署本地 FastAPI 服务时，可在官网 `.env.local` 中设置 `VITE_GPSR_API_ORIGIN=http://127.0.0.1:8000`。安装按钮默认指向插件的 Chrome 应用商店详情页。如需更换地址，商店链接和支持邮箱可在 `.env.local` 中设置，字段示例见 `.env.example`。
 
 ```dotenv
 VITE_CHROME_STORE_URL=https://chromewebstore.google.com/detail/fmmgoccclamilkekkclfbfkladoejdgm?utm_source=item-share-cb
 VITE_SUPPORT_EMAIL=591004761@qq.com
+VITE_GPSR_API_ORIGIN=https://emag.toutouapp.cn
 ```
 
 商店地址须使用 HTTPS。留空或无效时，安装按钮使用默认详情页地址。邮箱默认采用上架资料中的公开支持邮箱。官网内的隐私政策链接统一指向同目录的 `./privacy.html`。发布前应核实云平台、网络接入层和模型服务的实际保存规则。
@@ -52,6 +53,12 @@ server {
     add_header Referrer-Policy strict-origin-when-cross-origin always;
     add_header X-Frame-Options DENY always;
     add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
+
+    location ~ ^/api/v1/gpsr/names/(refine|translate)$ {
+        client_max_body_size 32k;
+        proxy_read_timeout 25s;
+        proxy_pass http://127.0.0.1:8000;
+    }
 
     location = / {
         expires -1;
@@ -90,7 +97,7 @@ server {
 }
 ```
 
-验证并重载 Nginx 前运行 `nginx -t`。确认 `/` 和 `/privacy.html` 返回 200，响应包含 HTTPS 安全头，安装按钮指向配置的商店地址。GPSR API 仍由 `emag.toutouapp.cn` 独立提供，不要将模型密钥写入官网环境变量或静态文件。
+验证并重载 Nginx 前运行 `nginx -t`。确认 `/` 和 `/privacy.html` 返回 200，响应包含 HTTPS 安全头，安装按钮指向配置的商店地址。官网域名和插件连接同一 GPSR 品名服务；Nginx 将品名接口转发到本机 FastAPI，接口限流由 GPSR 服务现有的 Nginx 接入规则处理。不要将模型密钥写入官网环境变量或静态文件。
 
 确认六个工具及指南路径带斜杠和不带斜杠时均能打开对应 `index.html`，刷新深层路径返回正确内容；不存在的工具路径必须返回 404。`sitemap.xml` 只包含首页、隐私页与六个公开工具页和 GPSR 指南。
 

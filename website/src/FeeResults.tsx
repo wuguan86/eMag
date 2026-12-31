@@ -1,4 +1,5 @@
 import { calculateProfit, findMaximumProcurementRmb } from '../../plugin/src/utils/profit';
+import { EasyboxStatus } from './EasyboxStatus';
 import { geniusBands } from '../../plugin/src/config/geniusRates';
 import { amount, minimumPrice, money, packageSaving, type estimate, type Fees, type FeeTool } from './fees';
 
@@ -106,7 +107,7 @@ export function FeeResults({ tool, values, result, onClearCategory }: {
   const fee = result[tool];
   const saving = tool === 'fbe' && band && values.autoFbe ? packageSaving(values, fee) : null;
   return <>
-    <h2>{{ commission: '预计单件佣金', fbe: '单件订单处理费', storage: '预计单件仓储费', genius: '单件 Genius 费用' }[tool]}</h2>
+    <h2>{{ commission: '预计单件佣金', fbe: 'FBE 履约费', storage: '预计单件仓储费', genius: '单件 Genius 费用' }[tool]}</h2>
     <strong className="total">{local(fee)}</strong>
     {!Number.isFinite(fee) && <p>请补全输入或按合同手动填写。</p>}
     {tool === 'commission' && <>
@@ -120,9 +121,14 @@ export function FeeResults({ tool, values, result, onClearCategory }: {
     {tool === 'fbe' && <>
       {saving && <p className="saving">若包装{saving.side}可减至 {saving.size} cm，其他条件不变时可进入 {saving.plc}，每件预计节省 {local(saving.savings)}。请先确认防护要求。</p>}
       <p>折合 {input.exchangeRate > 0 ? money(fee * input.exchangeRate, 'RMB') : '—'}</p>
-      {band && values.autoFbe && <><Breakdown rows={[
-        ['尺寸档位', band.plc], ['重量上限', band.weightBandG + ' g'], ['移除费', local(band.removalFeeRon)], ['销毁费', local(band.disposalFeeRon)],
-      ]}/><p>移除和销毁费用仅供参考，不计入订单处理费。</p></>}
+      <p className="commission-source">{values.market === 'RO' && values.autoFbe
+        ? `自动估算 · ${band?.plc ?? '未匹配档位'}`
+        : `手动费率 · ${Number.isFinite(fee) ? fee.toFixed(2) : '—'} ${currency}`}</p>
+      <EasyboxStatus values={values}/>
+      {band && values.market === 'RO' && <><Breakdown rows={[
+        ['尺寸档位', band.plc], ['当前重量 / 上限', `${Number((amount(values.weight) * 1000).toPrecision(12))} g / ${band.weightBandG} g`],
+        ['取回费', local(band.removalFeeRon)], ['销毁费', local(band.disposalFeeRon)],
+      ]}/><p>取回费和销毁费仅供参考，不计入{values.autoFbe ? ' FBE 履约费' : '手动履约费'}。</p></>}
     </>}
     {tool === 'storage' && <>
       <p>整批合计 {validCount ? local(fee * count) : '—'}</p>

@@ -19,8 +19,8 @@ const pageContent: Record<'commission' | 'fbe' | 'gpsr', { title: string; sectio
   fbe: {
     title: 'eMAG FBE 履约费试算指南',
     sections: [
-      { heading: '先确认站点和计费条件', paragraphs: ['FBE 履约费可能受站点、包装尺寸、计费重量、服务类型和费率有效期影响。本页仅对 RO 自动估算，其他站点请使用合同金额。', '优先使用对应站点最新合同、后台费用说明或已完成结算的订单核对单件订单处理费、退回费与销毁费。将人民币头程费用单独输入利润工具。'] },
-      { heading: '尺寸估算', paragraphs: ['本工具只在 RO 使用当前内置的 RON 尺寸档位估算，并显示 PLC 与重量档。BG 与 HU 页面要求手动输入当地 FBE 费用。尺寸档位未匹配时也需要手动填写。', '仓储费另受入仓时长、体积和季节影响。未确认的站点费率需要在利润表单中填写当地币种金额。'] },
+      { heading: '先确认站点和计费条件', paragraphs: ['FBE 履约费可能受站点、包装尺寸、计费重量、服务类型和费率有效期影响。本页仅对 RO 自动估算，其他站点请使用合同金额。', '优先使用对应站点最新合同、后台费用说明或已完成结算的订单核对单件 FBE 履约费、取回费与销毁费。将人民币头程费用单独输入利润工具。'] },
+      { heading: '尺寸估算', paragraphs: ['RO 按包装尺寸和重量匹配履约费档位。Easybox 自提柜另按包装三边和 20 kg 限重判定，不影响履约费。未匹配档位时，请按合同手动填写。', '仓储费另受入仓时长、体积和季节影响。未确认的站点费率需要在利润表单中填写当地币种金额。'] },
       { heading: '单件履约费公式与示例', paragraphs: ['同一商品的结算单若已列明一批商品的履约费，可用单件履约费 = 同批履约费合计 ÷ 同批商品件数。假设 3 件商品合计收取 24 RON 履约费，可在利润计算器中填入 8 RON。此处数值仅用于演示。'] },
       { heading: '开始试算', paragraphs: ['打开独立利润计算器，选择 RO、BG 或 HU，输入当地售价、人民币采购与头程、VAT、汇率和已经核实的当地费用。'] },
     ],
@@ -110,9 +110,11 @@ export function ToolPage({ type, installUrl }: { type: ToolPageType; installUrl:
           <p className="tool-related"><a className="link" href="https://eur-lex.europa.eu/eli/reg/2023/988/oj">GPSR 欧盟法规 2023/988</a></p>
           <a className="button button-primary" href="/tools/gpsr-label/">在线制作 GPSR 标签 →</a>
         </>}
-        {type === 'label' && <p>字体许可 <a className="link" href="/licenses/Noto-OFL.txt">Noto Sans</a> · <a className="link" href="/licenses/Droid-NOTICE.txt">Droid Sans Fallback</a></p>}
       </article>
     </main>
-    <footer className="tool-footer"><a href="/">返回首页</a> <a href="/privacy.html">隐私政策</a></footer>
+    <footer className="tool-footer">
+      <a href="/">返回首页</a>
+      <a href="/privacy.html">隐私政策</a>
+    </footer>
   </div>;
 }

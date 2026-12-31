@@ -3,6 +3,8 @@ import { RotateCcw } from 'lucide-react';
 import { amount, estimate, estimateShipping, initialFees, initialShipping, money, readTransfer, openProfit, type Change, type FeeTool, type Market } from './fees';
 import { FeeResults, ProfitResults } from './FeeResults';
 import { calculateProfit, findMaximumProcurementRmb, minimumPrice } from '../../plugin/src/utils/profit';
+import { EasyboxStatus } from './EasyboxStatus';
+import { FbeRateTable } from './FbeRateTable';
 import { EditableFee, ProfitLogistics } from './ProfitLogistics';
 
 const CategoryPicker = lazy(() => import('./CategoryPicker'));
@@ -77,7 +79,7 @@ export function FeeWorkspace({ tool }: { tool: FeeTool }) {
     setMessage('');
   }
   function field(key: keyof typeof labels, unit: string) {
-    const label = profit && key === 'weight' ? '单件重量' : profit && key === 'days' ? '预计在仓天数' : labels[key];
+    const label = profit && key === 'weight' ? '单件重量' : key === 'days' && profit ? '预计在仓天数' : labels[key];
     const percent = unit === '%';
     const integer = key === 'days' || key === 'count';
     const positive = ['exchange','price','length','width','height','weight','count'].includes(key);
@@ -91,24 +93,15 @@ export function FeeWorkspace({ tool }: { tool: FeeTool }) {
       {percent && profitResult && <small className="percentage-amount">约 {money(key === 'vat' ? profitResult.vatRon : key === 'commission' ? profitResult.commissionRon : key === 'ad' ? profitResult.adFeeRon : key === 'settlement' ? profitResult.settlementLossRmb / input.exchangeRate : key === 'returns' ? profitResult.returnLossRmb / input.exchangeRate : input.priceRon * amount(values.target, 100) / 100, currency)}</small>}
     </label>;
   }
-  function fee(key: 'fbe' | 'storage' | 'genius', mode: 'autoFbe' | 'autoStorage' | 'autoGenius') {
-    return <div className="form-grid">
-      {ro && <label>计费方式<select value={values[mode] ? 'auto' : 'manual'} onChange={event => {
-        const auto = event.target.value === 'auto';
-        change({ [mode]: auto, ...(!auto && !values[key] && Number.isFinite(result[key]) && { [key]: String(result[key]) }) });
-      }}><option value="auto">自动估算</option><option value="manual">手动填写</option></select></label>}
-      {ro && values[mode] ? <label>{labels[key]}<output>{money(result[key], currency)}</output></label> : field(key, currency)}
-    </div>;
-  }
-
   function transfer() {
     try {
-      openProfit(values);
+      // 自动模式的输入字段可能为空或保留旧手填值，传递本次查档金额并保留自动标记。
+      openProfit(tool === 'fbe' && values.autoFbe ? { ...values, fbe: String(result.fbe) } : values);
     } catch { setMessage('当前浏览器无法暂存参数，请在利润计算器中手动输入。'); }
   }
 
-  const dimensions = ro && (show('fbe') && values.autoFbe || show('storage') && values.autoStorage);
-  return <div className={tool === 'commission' ? 'work-area commission-area' : 'work-area'}><div className="section-wrap workspace">
+  const dimensions = tool === 'fbe' || (tool === 'storage' && ro && values.autoStorage);
+  return <><div className={tool === 'commission' ? 'work-area commission-area' : 'work-area'}><div className="section-wrap workspace">
     <div className="editor" key={revision}>
       <section className="conditions-section">
         <div className="block-title"><h2>试算条件</h2><button className="link" onClick={() => reset(values.market)}><RotateCcw size={15}/>重置</button></div>
@@ -136,23 +129,29 @@ export function FeeWorkspace({ tool }: { tool: FeeTool }) {
       </section>}
       {!profit && dimensions && <section><h2>单件包装</h2>
         <div className="form-grid">{field('length','cm')}{field('width','cm')}{field('height','cm')}
-          {show('fbe') && values.autoFbe && field('weight','kg')}</div>
+          {tool === 'fbe' && field('weight','kg')}</div>
         {result.volume !== null && <p>单件体积 {result.volume.toLocaleString('zh-CN', { maximumFractionDigits: 8 })} m³</p>}
       </section>}
-      {!profit && show('fbe') && <section><h2>FBE 履约</h2>
-        {fee('fbe','autoFbe')}
-        {ro && values.autoFbe && <p>{result.band ? result.band.plc + ' · 重量上限 ' + result.band.weightBandG + ' g' : '请检查尺寸与重量，未匹配档位时切换为手动填写。'}</p>}
-      </section>}
-      {!profit && show('storage') && <section><h2>仓储费用</h2>
+      {!profit && show('fbe') && <section className="module-section fulfillment-section">
+        <h2>尾程费用</h2>
         <div className="form-grid">
-          {ro && values.autoStorage && <>{field('days','天')}<label>计费月份<select value={values.month} onChange={event => change({ month: event.target.value })}>
-            {Array.from({ length: 12 }, (_, index) => <option key={index} value={index + 1}>{index + 1} 月 · {index < 9 ? '淡季' : '旺季'}</option>)}
-          </select></label></>}
+          <EditableFee name="fbe" values={values} change={change} result={result}/>
+          <EasyboxStatus values={values}/>
+        </div>
+        <p>{!ro ? '当前站点 FBE 费率未核实，请按合同填写。'
+          : result.band ? `FBE 参考 ${result.band.orderFeeRon} RON · ${result.band.plc} / ${result.band.weightBandG} g 档 · 取回费 ${result.band.removalFeeRon} RON · 销毁费 ${result.band.disposalFeeRon} RON`
+          : !result.volume || !(amount(values.weight) > 0) ? '填入单件重量和三边尺寸后自动测算 FBE 履约费。' : '未匹配 PLC-1～9 档位，请手动填写 FBE 履约费。'}</p>
+      </section>}
+      {!profit && show('storage') && <section className="module-section storage-section"><h2>仓储费用</h2>
+        <div className="form-grid">
+          <label>仓储季节<select aria-label="仓储季节" value={Number(values.month) <= 9 ? '1' : '10'} onChange={event => change({ month: event.target.value })}>
+            <option value="1">淡季（1–9 月）</option><option value="10">旺季（10–12 月）</option>
+          </select></label>{field('days','天')}
           {!profit && field('count','件')}
+          <EditableFee name="storage" values={values} change={change} result={result}/>
         </div>
         {ro && values.autoStorage && !profit && <StorageDates key={values.days + '-' + values.month} change={change}/>}
-        {fee('storage','autoStorage')}
-        {ro && values.autoStorage && <p>前 30 天免费。超出天数统一按所选月份和最终库龄估算，未跨季分段。</p>}
+        <p>{ro ? '每批入仓前 30 天免仓储费，超出部分按季节和库龄估算。' : '该站点仓储费率未核实，请手动填写。'}</p>
       </section>}
       {profit && <section className="module-section platform-section"><div className="block-title"><h2>模块 ④ 平台相关费用</h2>{ro && <button className="link" aria-expanded={categoryOpen} onClick={() => setCategoryOpen(open => !open)}>{categoryOpen ? '收起查询' : '查询类目'}</button>}</div>
         {categoryOpen && ro && <Suspense fallback={<p>正在加载本地费率表…</p>}><CategoryPicker selected={values.category} change={patch => { change(patch); setCategoryOpen(false); }}/></Suspense>}
@@ -167,9 +166,13 @@ export function FeeWorkspace({ tool }: { tool: FeeTool }) {
         <div className="form-grid">{field('settlement','%')}{field('returns','%')}</div>
         <p>佣金与广告按不含税售价计提。结汇损耗按扣完平台费后的净回款估算，退货损耗按含税售价估算。</p></section>}
       {!profit && show('genius') && <section>
-        <div className="block-title"><h2>Genius 费用</h2><label><input type="checkbox" checked={values.geniusEnabled}
-          onChange={event => change({ geniusEnabled: event.target.checked })}/>计入费用</label></div>
-        {values.geniusEnabled && fee('genius','autoGenius')}
+        <h2>Genius 费用</h2>
+        <div className="form-grid">
+          <label>Genius 开关<select value={values.geniusEnabled ? 'on' : 'off'} onChange={event => change({ geniusEnabled: event.target.value === 'on' })}>
+            <option value="on">开启</option><option value="off">关闭</option>
+          </select></label>
+          {values.geniusEnabled && <EditableFee name="genius" values={values} change={change} result={result}/>}
+        </div>
         <p>按单件订单试算，多件合单请核对实际档位。</p>
       </section>}
     </div>
@@ -183,5 +186,7 @@ export function FeeWorkspace({ tool }: { tool: FeeTool }) {
         <p>仅在当前标签页传递，利润按单件计算。</p>
       </>}
     </aside>
-  </div></div>;
+  </div></div>
+    {tool === 'fbe' && ro && <FbeRateTable/>}
+  </>;
 }
