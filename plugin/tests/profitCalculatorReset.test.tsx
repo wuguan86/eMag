@@ -53,6 +53,7 @@ it('重置清空头程金额、FBE 履约费和包装尺寸，重新打开面板
   const { unmount } = render(<ProfitCalculator product={product}/>);
   commitNumber('包干总运费', '36');
   commitNumber('商品个数', '3');
+  commitNumber('单件重量', '2');
   commitNumber('长', '20');
   commitNumber('宽', '40');
   commitNumber('高', '12');
@@ -71,6 +72,6 @@ it('重置清空头程金额、FBE 履约费和包装尺寸，重新打开面板
 
   unmount();
   render(<ProfitCalculator product={product}/>);
-  for (const label of ['包干总运费', 'FBE 履约费', '长', '宽', '高']) expect(input(label).value).toBe('');
+  for (const label of ['包干总运费', 'FBE 履约费', '单件重量', '长', '宽', '高']) expect(input(label).value).toBe('');
   expect(moduleSection('模块 ② 尾程费用').open).toBe(false);
 });

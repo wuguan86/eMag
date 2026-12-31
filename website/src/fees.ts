@@ -1,5 +1,5 @@
 import { calculateProfit, defaultProfitSettings, round2 } from '../../plugin/src/utils/profit';
-import type { ProfitInput } from '../../plugin/src/types';
+import type { ProfitInput, ProfitSettings } from '../../plugin/src/types';
 import { marketCurrencies, marketVatRates } from '../../plugin/src/utils/emagMarket';
 import { findFbeOrderMatch, estimateStorageFeeRon, volumeM3FromDimensions } from '../../plugin/src/config/fbeRates';
 import { geniusBands, geniusFeeForPrice } from '../../plugin/src/config/geniusRates';
@@ -42,6 +42,33 @@ export function readTransfer(): Fees | null {
 export function amount(value: string, max = Infinity) {
   const parsed = Number(value);
   return value.trim() && Number.isFinite(parsed) && parsed >= 0 && parsed <= max ? parsed : NaN;
+}
+
+export type Shipping = {
+  mode: ProfitSettings['shippingMode'];
+  weight: string | null;
+  volume: string | null;
+  perKg: string;
+  perM3: string;
+};
+
+export const initialShipping: Shipping = {
+  mode: defaultProfitSettings.shippingMode, weight: null, volume: null, perKg: '', perM3: '',
+};
+
+export function estimateShipping(values: Fees, shipping: Shipping, volume: number | null) {
+  const quantity = amount(values.count);
+  const count = Number.isSafeInteger(quantity) && quantity > 0 ? quantity : NaN;
+  const byWeight = shipping.mode === 'weight';
+  const unit = byWeight ? amount(values.weight) : volume;
+  // 运单可包含外箱和抛重，手填的整批计费量不回写单件规格。
+  const estimated = unit && unit > 0 ? Number((unit * count).toPrecision(12)) : NaN;
+  const manual = byWeight ? shipping.weight : shipping.volume;
+  const total = manual === null ? estimated : amount(manual);
+  const rate = amount(byWeight ? shipping.perKg : shipping.perM3);
+  const batchCost = shipping.mode === 'fixed' ? amount(values.shipping)
+    : byWeight && total === 0 ? NaN : total * rate;
+  return { estimated, manual, single: batchCost / count };
 }
 
 // 每次只改变一条边，按毫米试算 2 cm 内的首次降档；保持重量和其他两边不变。

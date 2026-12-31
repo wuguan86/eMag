@@ -261,7 +261,7 @@ describe('利润面板提交与校验', () => {
     expect((screen.getByLabelText('销售价') as HTMLInputElement).value).toBe('1439.02');
   });
 
-  it('固定单件运费下也可用现有重量检测 Easybox，切换到重量运费后保留重量', () => {
+  it('共用单件重量和尺寸判断 Easybox 与 FBE，切换头程模式或修改计费重不影响尾程', () => {
     render(<ProfitCalculator product={{ ...product, productId: 'EASYBOXTEST' }}/>);
     const shippingMode = screen.getByLabelText('头程计费');
     fireEvent.change(shippingMode, { target: { value: 'weight' } });
@@ -270,33 +270,51 @@ describe('利润面板提交与校验', () => {
     commitNumber('长', '10');
     commitNumber('宽', '47');
     commitNumber('高', '44');
-    commitNumber('计费总重', '20');
+    commitNumber('单件重量', '20');
+    expect(screen.getByLabelText<HTMLInputElement>('计费总重').value).toBe('20');
     commitNumber('每公斤运费', '1');
     expect(screen.getByText(/可进 Easybox（小格）/)).toBeTruthy();
     const fbeHint = screen.getByText('FBE 参考 16.8 RON · PLC-6 / 20000 g 档').parentElement;
     expect(fbeHint?.textContent).toContain('档 · 取回');
     fireEvent.change(shippingMode, { target: { value: 'fixed' } });
     expect(screen.queryByLabelText('计费总重')).toBeNull();
+    expect(screen.getByLabelText<HTMLInputElement>('单件重量').value).toBe('20');
     fireEvent.change(shippingMode, { target: { value: 'weight' } });
     expect((screen.getByLabelText('计费总重') as HTMLInputElement).value).toBe('20');
     commitNumber('计费总重', '20.01');
+    expect(screen.getByText(/可进 Easybox（小格）/)).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>('FBE 履约费').value).toBe('16.8');
+    fireEvent.click(screen.getByRole('button', { name: '恢复自动' }));
+    commitNumber('单件重量', '20.01');
     expect(screen.getByText(/超出 Easybox 最大规格或限重/)).toBeTruthy();
     expect(fbeHint?.textContent).toContain('FBE 参考 21.8 RON · PLC-6 / 30000 g 档');
     commitNumber('宽', '190');
     expect(fbeHint?.textContent).toBe('未匹配 PLC-1～9 档位，请手动填写 FBE 履约费');
+    expect(screen.getByLabelText<HTMLInputElement>('FBE 履约费').value).toBe('');
+    commitNumber('FBE 履约费', '35');
+    expect(screen.getByLabelText<HTMLInputElement>('FBE 履约费').value).toBe('35');
+    commitNumber('宽', '47');
+    expect(screen.getByLabelText<HTMLInputElement>('FBE 履约费').value).toBe('21.8');
   });
 
-  it('按商品个数分摊头程，并用单件重量查 FBE 费率', () => {
+  it('共用规格自动计算整批重量，手填运单重量可恢复自动，件数只影响头程', () => {
     render(<ProfitCalculator product={{ ...product, productId: 'UNITFREIGHT' }}/>);
     fireEvent.change(screen.getByLabelText('头程计费'), { target: { value: 'weight' } });
-    commitNumber('计费总重', '12');
+    commitNumber('单件重量', '1');
     commitNumber('商品个数', '12');
+    expect(screen.getByLabelText<HTMLInputElement>('计费总重').value).toBe('12');
     commitNumber('每公斤运费', '40');
     expect(screen.getByText('单件头程').parentElement?.querySelector('output')?.textContent).toBe('40.00 RMB');
     commitNumber('长', '10');
     commitNumber('宽', '10');
     commitNumber('高', '10');
     expect((screen.getByLabelText('FBE 履约费') as HTMLInputElement).value).toBe('5.4');
+    commitNumber('计费总重', '15');
+    commitNumber('商品个数', '10');
+    expect(screen.getByText('单件头程').parentElement?.querySelector('output')?.textContent).toBe('60.00 RMB');
+    expect(screen.getByLabelText<HTMLInputElement>('FBE 履约费').value).toBe('5.4');
+    fireEvent.click(screen.getByRole('button', { name: '恢复自动' }));
+    expect(screen.getByLabelText<HTMLInputElement>('计费总重').value).toBe('10');
   });
 
   it('三种头程模式均可输入商品个数，并按整批费用分摊到单件', () => {
@@ -318,15 +336,19 @@ describe('利润面板提交与校验', () => {
     expect(screen.getByLabelText('计费总体积')).toBeTruthy();
     expect(screen.getByLabelText('每立方米运费')).toBeTruthy();
     expect((screen.getByLabelText('商品个数') as HTMLInputElement).value).toBe('3');
-    expect(screen.getByRole('button', { name: '按包装尺寸计算' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByLabelText<HTMLInputElement>('计费总体积').value).toBe('');
     commitNumber('计费总体积', '0.03');
     commitNumber('每立方米运费', '1000');
     expect(shipping.getByText('单件头程').parentElement?.querySelector('output')?.textContent).toBe('10.00 RMB');
     commitNumber('长', '10');
     commitNumber('宽', '20');
     commitNumber('高', '30');
-    fireEvent.click(screen.getByRole('button', { name: '按包装尺寸计算' }));
-    expect((screen.getByLabelText('计费总体积') as HTMLInputElement).value).toBe('0.018000000000000002');
+    expect(screen.getByLabelText<HTMLInputElement>('计费总体积').value).toBe('0.03');
+    fireEvent.click(screen.getByRole('button', { name: '恢复自动' }));
+    expect(screen.getByLabelText<HTMLInputElement>('计费总体积').value).toBe('0.018');
+    commitNumber('商品个数', '5');
+    expect(screen.getByLabelText<HTMLInputElement>('计费总体积').value).toBe('0.03');
+    commitNumber('商品个数', '3');
     expect(shipping.getByText('单件头程').parentElement?.querySelector('output')?.textContent).toBe('6.00 RMB');
     expect(screen.getByText('头程运费 6.00 RMB')).toBeTruthy();
     fireEvent.change(mode, { target: { value: 'weight' } });
