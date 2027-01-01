@@ -31,6 +31,10 @@ class AuthSession(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    last_used_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False,
+                                                      server_default=func.now())
+    device_name: Mapped[str] = mapped_column(String(120), nullable=False, default='未命名设备')
+    client_type: Mapped[str] = mapped_column(String(16), nullable=False, default='web')
 
     __table_args__ = (Index('ix_auth_sessions_user_active', 'user_id', 'revoked_at'),)
 
@@ -47,3 +51,22 @@ class AuditLog(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
     __table_args__ = (Index('ix_audit_logs_actor_created', 'actor_user_id', 'created_at'),)
+
+
+class SmsChallenge(Base):
+    __tablename__ = 'sms_challenges'
+    __table_args__ = (
+        Index('ix_sms_challenges_phone_purpose_created', 'phone', 'purpose', 'created_at'),
+        CheckConstraint("purpose IN ('register', 'login', 'reset')", name='ck_sms_challenges_purpose'),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    phone: Mapped[str] = mapped_column(String(16), nullable=False)
+    purpose: Mapped[str] = mapped_column(String(16), nullable=False)
+    code_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    source_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    attempts: Mapped[int] = mapped_column(nullable=False, default=0)
+    consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    delivery_status: Mapped[str] = mapped_column(String(16), nullable=False, default='pending')
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())

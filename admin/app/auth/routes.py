@@ -48,12 +48,20 @@ def get_database_session(request: Request) -> Generator[Session, None, None]:
 
 
 def get_current_user(
+    request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     session: Session = Depends(get_database_session),
 ) -> User:
-    if credentials is None or credentials.scheme.lower() != 'bearer':
+    token = credentials.credentials if credentials and credentials.scheme.lower() == 'bearer' else request.cookies.get('emag_session')
+    if not token:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, '请先登录。', headers={'WWW-Authenticate': 'Bearer'})
-    token_hash = sha256(credentials.credentials.encode('ascii', errors='ignore')).hexdigest()
+    if request.method not in {'GET', 'HEAD', 'OPTIONS'} and request.cookies.get('emag_session'):
+        csrf_cookie = request.cookies.get('emag_csrf', '')
+        csrf_header = request.headers.get('x-csrf-token', '')
+        origin = request.headers.get('origin', '')
+        if not csrf_cookie or csrf_cookie != csrf_header or origin not in getattr(request.app.state, 'allowed_origins', ()):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, '安全校验失败，请刷新页面后重试。')
+    token_hash = sha256(token.encode('ascii', errors='ignore')).hexdigest()
     auth_session = session.scalar(select(AuthSession).where(AuthSession.token_hash == token_hash))
     now = datetime.now(timezone.utc)
     if auth_session is None or auth_session.revoked_at is not None or _as_utc(auth_session.expires_at) <= now:
@@ -63,6 +71,8 @@ def get_current_user(
     if user is None or not user.is_active:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, '账号不可用，请重新登录。',
                             headers={'WWW-Authenticate': 'Bearer'})
+    auth_session.last_used_at = now
+    session.commit()
     return user
 
 

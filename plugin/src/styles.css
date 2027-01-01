@@ -156,3 +156,15 @@
 .spin { animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .drawer, .launcher, .button { transition: none; } .spin { animation: none; } }
+dialog.account-dialog { position: fixed; inset: auto 12px 54px auto; z-index: 1000; width: min(340px, calc(100vw - 24px)); max-height: calc(100vh - 72px); overflow: auto; margin: 0; padding: 22px; border: 1px solid #d5e1ef; border-radius: 14px; color: #1d3553; background: #fff; box-shadow: 0 18px 50px #15375b38; }
+.account-dialog h2 { margin: 0 30px 10px 0; font-size: 19px; }
+.account-dialog p { color: #586d87; font-size: 13px; line-height: 1.55; }
+.account-dialog form { display: grid; gap: 12px; }
+.account-dialog label { display: grid; gap: 6px; color: #405875; font-size: 13px; }
+.account-dialog input { box-sizing: border-box; width: 100%; min-height: 38px; padding: 8px 10px; border: 1px solid #cbd8e7; border-radius: 7px; font: inherit; }
+.account-dialog-close { position: absolute; top: 13px; right: 13px; display: grid; place-items: center; padding: 5px; border: 0; color: #6b7c91; background: transparent; cursor: pointer; }
+.account-dialog-primary, .account-code-row button { display: inline-flex; justify-content: center; align-items: center; gap: 7px; min-height: 38px; padding: 8px 12px; border: 1px solid #2464a5; border-radius: 7px; color: white; background: #2464a5; font: inherit; cursor: pointer; }
+.account-dialog-switch { margin: 12px 0; padding: 0; border: 0; color: #2464a5; background: transparent; font: inherit; cursor: pointer; }
+.account-dialog > a { display: block; color: #2464a5; font-size: 13px; }
+.account-code-row { display: flex; gap: 7px; }
+.account-code-row button { flex: 0 0 auto; font-size: 12px; }

@@ -6,7 +6,7 @@ import { ToolLinks } from './ToolLinks';
 import { ProfitMethod } from './Calculator';
 
 const LabelWorkspace = lazy(() => import('./LabelWorkspace'));
-type ToolPageType = Exclude<PublicPage['id'], 'home' | 'privacy'>;
+type ToolPageType = Exclude<PublicPage['id'], 'home' | 'privacy' | 'terms' | 'account'>;
 const pageContent: Record<'commission' | 'fbe' | 'gpsr', { title: string; sections: Array<{ heading: string; paragraphs: string[] }> }> = {
   commission: {
     title: 'eMAG 类目佣金与费用试算说明',

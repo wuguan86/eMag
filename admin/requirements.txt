@@ -8,3 +8,5 @@ PyMySQL>=1.1,<2
 argon2-cffi>=23.1,<26
 pyotp>=2.9,<3
 cryptography>=44,<47
+aliyun-python-sdk-core>=2.16,<3
+aliyun-python-sdk-dysmsapi>=2.1,<3

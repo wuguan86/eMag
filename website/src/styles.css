@@ -247,3 +247,31 @@ footer { background: #f6f9fd; font-size: 14px; color: var(--muted); }
   :root { scroll-behavior: auto; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+.account-page { min-height: 100vh; background: #f5f8fc; }
+.account-content { max-width: 760px; padding-block: 56px 80px; }
+.account-content > h1 { margin: 12px 0; color: #142d50; font-size: clamp(32px, 5vw, 46px); }
+.account-content > p { color: #61748e; }
+.account-card { margin-top: 28px; padding: 30px; border: 1px solid #dce6f2; border-radius: 18px; background: white; box-shadow: 0 16px 45px #1d4b7b0c; }
+.account-card h2 { margin: 0 0 20px; color: #17365c; }
+.account-card form { display: grid; gap: 16px; }
+.account-card label { display: grid; gap: 8px; color: #425875; font-size: 14px; }
+.account-card input { width: 100%; min-height: 46px; border: 1px solid #cfdaea; border-radius: 9px; padding: 10px 12px; font: inherit; }
+.account-card form > .button { justify-content: center; margin-top: 4px; }
+.code-field { display: flex; gap: 8px; }
+.code-field button, .device-list button, .account-modes button, .account-actions button { border: 1px solid #d7e2f0; border-radius: 8px; padding: 9px 12px; background: #f7faff; color: #205487; font: inherit; cursor: pointer; }
+.code-field button { flex: 0 0 auto; }
+.account-modes { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 18px; }
+.account-card h3 { display: flex; align-items: center; gap: 8px; margin-top: 30px; color: #17365c; }
+.device-list { display: grid; gap: 10px; padding: 0; list-style: none; }
+.device-list li { display: flex; align-items: center; justify-content: space-between; gap: 16px; border: 1px solid #e1e9f3; border-radius: 10px; padding: 13px; }
+.device-list span { display: grid; gap: 4px; min-width: 0; }
+.device-list small { color: #71829a; overflow-wrap: anywhere; }
+.account-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.account-actions button { display: inline-flex; align-items: center; gap: 7px; }
+.account-actions .danger { color: #a23838; border-color: #f0d7d7; background: #fffafa; }
+.account-message { min-height: 24px; color: #245b94 !important; }
+.account-legal { margin-top: 20px; font-size: 13px; }
+.account-legal a { margin-inline: 4px; color: #2769ad; }
+.account-link { color: #235b92; white-space: nowrap; }
+@media (max-width: 740px) { .account-card { padding: 20px; } .device-list li { align-items: flex-start; flex-direction: column; } .code-field { flex-wrap: wrap; } }

@@ -81,6 +81,7 @@ function Header({ onContact }: ContactProps) {
         aria-current={active === id ? 'location' : undefined}>{label}</a>)}
       <button aria-haspopup="dialog" aria-controls={wechatDialogId} onClick={onContact}>联系我们</button>
     </nav>
+    <a className="account-link" href="/account/">用户中心</a>
     <a className="button button-primary" href={installUrl}>安装插件 <ArrowUpRight size={17}/></a>
   </header>;
 }
@@ -112,7 +113,7 @@ const questions = [
   ['支持哪些站点和浏览器？', '支持 eMAG 罗马尼亚（RO）、保加利亚（BG）和匈牙利（HU）三站。请使用桌面版 Google Chrome 120 或更高版本。'],
   ['怎么安装和打开插件？', <>从 <a className="link" href={installUrl}>Chrome 应用商店</a> 添加插件，打开 eMAG 商品页后点击扩展图标。<a className="link" href="#workflow">查看使用教程</a></>],
   ['无法访问 Chrome 应用商店怎么办？', <OfflineInstallContent/>],
-  ['使用前需要注册账号吗？', '工具箱无需注册。企业模板、标签草稿和常用参数保存在当前浏览器中。'],
+  ['使用前需要注册账号吗？', '基础工具无需注册。账号用于管理会员权益和登录设备，企业模板、标签草稿和常用参数仍保存在当前浏览器中。'],
   ['1688 图搜会上传什么？', '仅在你主动发起搜索后，插件才会把当前商品主图提交给 1688 图片搜索服务。图片不会发送至工具箱的品名服务。'],
   ['利润试算和实际结算会有差异吗？', '会。请核对实际汇率、税率、合同佣金和履约费用。首页使用简化示例，完整利润工具中可进一步设置 Genius、广告、仓储和损耗等费用。'],
   ['GPSR 标签可以直接作为合规结论吗？', '不能。工具箱帮助整理资料和生成标签草稿。请根据产品、适用法规及销售市场核对内容。'],
@@ -171,7 +172,7 @@ export function App() {
             </div>
             <button className="offline" onClick={() => offline.current?.showModal()}>无法访问 Chrome 商店？<u>离线安装</u></button>
             <div className="meta">
-              <span><Check/>无需注册</span><span><Check/>参数本地保存</span><span><Check/>支持 RO / BG / HU</span>
+              <span><Check/>基础工具无需注册</span><span><Check/>参数本地保存</span><span><Check/>支持 RO / BG / HU</span>
             </div>
           </div>
           <Demo/>

@@ -12,6 +12,12 @@ interface ImageJob {
   expiresAt: number;
 }
 
+interface AccountRequestMessage {
+  type: 'ACCOUNT_REQUEST';
+  action: 'challenge' | 'password-login' | 'sms-login' | 'logout' | 'me';
+  payload?: Record<string, string>;
+}
+
 import { handleGpsrNameRequest } from './utils/gpsrTranslationProxy';
 import { emagMarketFromUrl } from './utils/emagMarket';
 import { productIdFromUrl } from './utils/structuredProduct';
@@ -33,6 +39,38 @@ chrome.action.onClicked.addListener((tab) => {
 
 const jobKey = (id: string) => `emag.image-search.${id}`;
 const validId = (id: unknown): id is string => typeof id === 'string' && /^[0-9a-f-]{36}$/i.test(id);
+const accountTokenKey = 'emag.account.session';
+
+async function handleAccountRequest(message: AccountRequestMessage): Promise<Record<string, unknown>> {
+  const origin = import.meta.env.VITE_ACCOUNT_API_ORIGIN?.trim();
+  if (!origin) return { ok: false, error: '账号服务尚未配置。' };
+  await chrome.storage.session.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
+  const stored = await chrome.storage.session.get(accountTokenKey);
+  const token = stored[accountTokenKey] as string | undefined;
+  const paths = { challenge: '/challenge', 'password-login': '/login/password', 'sms-login': '/login/sms', logout: '/logout', me: '/me' };
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const response = await fetch(`${origin}/api/v1/auth${paths[message.action]}`, {
+    method: message.action === 'me' ? 'GET' : 'POST', headers,
+    body: message.action === 'me' || message.action === 'logout' ? undefined : JSON.stringify(message.payload ?? {}),
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({})) as { detail?: string };
+    return { ok: false, error: body.detail ?? '账号请求失败，请稍后重试。' };
+  }
+  if (message.action === 'logout') {
+    await chrome.storage.session.remove(accountTokenKey);
+    return { ok: true };
+  }
+  const result = response.status === 204 ? {} : await response.json() as Record<string, unknown>;
+  if (message.action === 'password-login' || message.action === 'sms-login') {
+    const nextToken = result.access_token;
+    if (typeof nextToken !== 'string') return { ok: false, error: '登录结果无效，请重试。' };
+    await chrome.storage.session.set({ [accountTokenKey]: nextToken });
+    delete result.access_token;
+  }
+  return { ok: true, ...result };
+}
 
 function senderHost(sender: chrome.runtime.MessageSender): string | null {
   try { return sender.url ? new URL(sender.url).hostname : null; }
@@ -54,6 +92,18 @@ function isQueueMessage(message: unknown): message is QueueImageJobMessage {
 chrome.runtime.onMessage.addListener((message: unknown, sender, respond) => {
   const host = senderHost(sender);
   const emagMarket = sender.url ? emagMarketFromUrl(sender.url) : null;
+
+  if (typeof message === 'object' && message !== null && 'type' in message
+    && message.type === 'ACCOUNT_REQUEST') {
+    const extensionPage = sender.url?.startsWith(chrome.runtime.getURL('/'));
+    if (sender.id !== chrome.runtime.id || !extensionPage) {
+      respond({ ok: false, error: '账号请求只能由扩展页面发起。' });
+      return;
+    }
+    void handleAccountRequest(message as AccountRequestMessage)
+      .then(respond, () => respond({ ok: false, error: '账号服务暂时无法连接。' }));
+    return true;
+  }
 
   if (typeof message === 'object' && message !== null && 'type' in message && message.type === 'OPEN_PRIVACY_PAGE') {
     const extensionPage = sender.url?.startsWith(chrome.runtime.getURL('/'));

@@ -13,6 +13,8 @@ describe('随包隐私说明', () => {
     expect(html).toContain('提交给 1688 搜索服务');
     expect(html).toContain('按 30 个自然日配置清理');
     expect(html).toContain('查看完整隐私政策');
+    expect(html).toContain('阿里云短信服务（Dysmsapi）');
+    expect(html).toContain('令牌仅保存在扩展会话存储');
   });
 
   it('不发布内部配置或开发提示', () => {

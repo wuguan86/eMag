@@ -1,6 +1,6 @@
 # eMAG 卖家工具箱官网
 
-独立的静态站点，使用 Vite、React、TypeScript 和 Lucide。首页、隐私政策、利润、佣金、FBE、仓储、Genius、GPSR 标签六个工具及 GPSR 指南分别构建到对应的目录页，另生成 `sitemap.xml` 和 `robots.txt`。其中 `privacy.html` 是官网和 Chrome 商店共用的唯一完整公开政策，插件入口也直接打开此地址。官网 GPSR 标签的品名提炼和翻译使用同源的 `/api/v1/gpsr/names/` 接口，部署时由官网 HTTPS 域名将该路径转发到已配置限流的 GPSR 品名服务。其余官网工具为本机静态计算或排版。
+独立的静态站点，使用 Vite、React、TypeScript 和 Lucide。首页、隐私政策、用户协议、用户中心、利润、佣金、FBE、仓储、Genius、GPSR 标签六个工具及 GPSR 指南分别构建到对应的目录页，另生成 `sitemap.xml` 和 `robots.txt`。其中 `privacy.html` 是官网和 Chrome 商店共用的完整公开政策。官网 GPSR 标签服务和账号 API 均使用同源 `/api/v1/` 路径，由 HTTPS 域名反向代理到后端。用户中心 `/account/` 从站点地图排除。其余官网工具为本机静态计算或排版。
 
 官网的利润计算器在构建时直接引用同一仓库的 `plugin/src/utils/profit.ts` 和 `plugin/src/utils/emagMarket.ts`。本地开发和构建请保留相邻的 `plugin/src` 目录。RO 使用 RON，BG 使用 EUR，HU 使用 HUF。采购与头程以人民币输入，每单位当地货币对应人民币的汇率由卖家填写。费率、VAT 和结算口径须对照真实合同和最新资料核对。输入仅用于当前浏览器的本地计算。
 
@@ -14,7 +14,7 @@ npm ci
 npm run dev
 ```
 
-浏览器打开 Vite 输出的本地地址。Vite 将 `/api/v1/gpsr/names/` 请求代理到线上品名服务，和插件共用服务端模型。部署本地 FastAPI 服务时，可在官网 `.env.local` 中设置 `VITE_GPSR_API_ORIGIN=http://127.0.0.1:8000`。安装按钮默认指向插件的 Chrome 应用商店详情页。如需更换地址，商店链接和支持邮箱可在 `.env.local` 中设置，字段示例见 `.env.example`。
+浏览器打开 Vite 输出的本地地址。Vite 将 `/api/v1/gpsr/names/` 与 `/api/v1/auth/` 请求代理到配置的 API 服务。账号 Cookie 仅用于 HTTPS 发布环境，本地登录联调需通过 HTTPS 开发代理验证。安装按钮默认指向插件的 Chrome 应用商店详情页。如需更换地址，商店链接和支持邮箱可在 `.env.local` 中设置，字段示例见 `.env.example`。
 
 ```dotenv
 VITE_CHROME_STORE_URL=https://chromewebstore.google.com/detail/fmmgoccclamilkekkclfbfkladoejdgm?utm_source=item-share-cb
@@ -33,7 +33,7 @@ npm run typecheck
 npm run build
 ```
 
-构建结果位于 `dist/`。首页、隐私政策及六个工具和指南页面均在构建时把 React 正文写入 HTML。关闭 JavaScript 可以阅读核心说明，开启后 React 接管已有内容，启用计算器和弹窗交互。Vite 构建插件依据公开路由清单写入各页标题、摘要、规范地址，并生成 `sitemap.xml` 与 `robots.txt`。官网未引入第三方统计、账号系统或后端接口。中文页面使用系统字体，不依赖远程字体 CDN。
+构建结果位于 `dist/`。官网页面均在构建时把 React 正文写入 HTML。关闭 JavaScript 可以阅读核心说明，开启后 React 接管已有内容，启用计算器和账户交互。Vite 构建插件依据路由清单写入各页标题、摘要和规范地址，并从站点地图排除用户中心。中文页面使用系统字体，不依赖远程字体 CDN。
 
 ## Nginx 静态发布
 

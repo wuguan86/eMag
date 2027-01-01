@@ -18,6 +18,8 @@ async function writePage(outputDirectory: string, page: PublicPage, content: str
   const html = template.replace(/<title>[^<]*<\/title>/, () => `<title>${escapeHtml(page.title)}</title>`)
     .replace(/<meta name="description" content="[^"]*"\s*\/?\s*>/, () => `<meta name="description" content="${escapeHtml(page.description)}"/>`)
     .replace('</head>', `    <link rel="canonical" href="${siteOrigin}${page.path}"/>\n  </head>`)
+    .replace('</head>', () => ('indexable' in page && page.indexable === false
+      ? '    <meta name="robots" content="noindex,nofollow"/>\n  </head>' : '</head>'))
     .replace(rootPlaceholder, () => `<div id="root">${content}</div>`);
   await writeFile(file, html, 'utf8');
 }
@@ -56,7 +58,8 @@ export function prerenderPublicPages(): Plugin {
 
       const sitemap = '<?xml version="1.0" encoding="UTF-8"?>\n'
         + '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-        + publicPages.map((page) => `  <url><loc>${siteOrigin}${page.path}</loc></url>\n`).join('') + '</urlset>\n';
+        + publicPages.filter((page) => !('indexable' in page) || page.indexable !== false)
+          .map((page) => `  <url><loc>${siteOrigin}${page.path}</loc></url>\n`).join('') + '</urlset>\n';
       await Promise.all([
         writeFile(path.join(dir, 'sitemap.xml'), sitemap, 'utf8'),
         writeFile(path.join(dir, 'robots.txt'), `User-agent: *\nAllow: /\nSitemap: ${siteOrigin}/sitemap.xml\n`, 'utf8'),

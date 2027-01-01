@@ -8,7 +8,9 @@ import { build } from 'vite';
 const origin = 'https://emag.toutouapp.cn';
 const contentByPath = [
   ['/', 'index.html', ['卖家工具箱', '利润公式与试算示例', '预计净利润 ¥', '常见问题']],
-  ['/privacy.html', 'privacy.html', ['隐私政策', '浏览器本机保存的信息', '保存期限与数据管理']],
+  ['/privacy.html', 'privacy.html', ['隐私政策', '账号与短信验证', '浏览器本机保存的信息']],
+  ['/terms.html', 'terms.html', ['用户协议', '账号与安全', '数据与删除']],
+  ['/account/', 'account/index.html', ['用户中心', '账号与安全', '手机号（默认 +86）']],
   ['/tools/profit-calculator/', 'tools/profit-calculator/index.html', ['eMAG 三站利润计算器', '利润公式与试算示例', '罗马尼亚站示例', '常见问题']],
   ['/tools/commission/', 'tools/commission/index.html', ['eMAG 类目佣金与费用试算说明', '平台佣金 =', '预计佣金为 16 RON', '搜索类目', 'Scannere', '常见问题']],
   ['/tools/fbe-calculator/', 'tools/fbe-calculator/index.html', ['eMAG FBE 履约费试算指南', '单件履约费 =', '24 RON', '常见问题']],
@@ -33,11 +35,13 @@ test('官网构建将各公开页面的正文、元数据和站点地图写入�
       titles.add(html.match(/<title>([^<]+)<\/title>/)?.[1]);
       descriptions.add(html.match(/<meta name="description" content="([^"]+)"/)?.[1]);
       assert.deepEqual([...html.matchAll(/rel="canonical" href="([^"]+)"/g)].map((match) => match[1]), [origin + route]);
+      if (route === '/account/') assert.match(html, /<meta name="robots" content="noindex,nofollow"\/>/);
     }
     assert.ok(!titles.has(undefined) && titles.size === contentByPath.length);
     assert.ok(!descriptions.has(undefined) && descriptions.size === contentByPath.length);
     const sitemap = await readFile(path.join(output, 'sitemap.xml'), 'utf8');
-    assert.deepEqual([...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]), contentByPath.map(([route]) => origin + route));
+    assert.deepEqual([...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]),
+      contentByPath.filter(([route]) => route !== '/account/').map(([route]) => origin + route));
     const robots = await readFile(path.join(output, 'robots.txt'), 'utf8');
     assert.deepEqual(robots.match(/^Sitemap: .+$/gm), [`Sitemap: ${origin}/sitemap.xml`]);
   } finally {

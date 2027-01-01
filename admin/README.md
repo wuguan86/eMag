@@ -17,6 +17,8 @@ Copy-Item .env.example .env
 品名接口匿名开放给插件使用，`LLM_API_KEY` 仅保存在服务端。服务端不再需要插件访问令牌。
 如果提炼模型默认开启深度思考且接口支持 `enable_thinking`（例如 `qwen3.8-flash`），可在 `.env` 中设置 `LLM_ENABLE_THINKING=false`。该选项仅发送给提炼模型。翻译服务对中文短品名并发请求三种目标语言，单路超时或返回无效内容时接口返回错误，前端可重试。修改配置后重启服务。
 
+本地测试账号流程时可在 `.env` 设置 `SMS_MOCK=true`。发送验证码接口返回 200，验证码只输出在后端终端日志中，不包含在 HTTP 响应里，也不会调用阿里云。完成本地开发后设回 `SMS_MOCK=false`，真实短信流程需要配置阿里云 Dysmsapi 凭据、签名和模板。
+
 ```powershell
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --env-file .env --host 127.0.0.1 --port 8000 --no-access-log
 ```
@@ -48,7 +50,7 @@ GRANT SELECT, SHOW VIEW, TRIGGER ON emag_toolbox.* TO 'emag_backup'@'%';
 FLUSH PRIVILEGES;
 EXIT;
 
-# 生成 ADMIN_MFA_ENCRYPTION_KEY 后，将两个数据库连接和密钥写入权限为 600 的 .env。
+# 生成 ADMIN_MFA_ENCRYPTION_KEY 与至少 32 字节的 AUTH_SECRET 后，将短信专用阿里云 RAM 凭据、签名、模板、数据库连接和密钥写入权限为 600 的 .env。
 python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
 docker compose build
 docker compose run --rm app alembic upgrade head
@@ -59,7 +61,7 @@ curl -fsS http://127.0.0.1:8001/health
 
 Compose 中的外部网络 `emag-backend` 需预先存在，MySQL 容器也要加入该网络。首次部署按上面的顺序构建镜像、执行迁移、初始化管理员，再启动应用。以后更新在新代码上传完成后运行 `docker compose build`、`docker compose run --rm app alembic upgrade head` 和 `docker compose up -d`。迁移在应用启动之前执行。C1 服务绑定本机 8001，原 8000 服务可先保留用于回退。启动后验证 `/health`、匿名品名接口和管理员登录。管理员通过 `/api/v1/admin/auth/login` 提交用户名、密码和 TOTP 动态码，后续管理请求携带短期 Bearer 会话令牌。
 
-将下面的 Nginx 规则并入现有 HTTPS 站点配置，在 `http` 上下文定义限流区。`server_name` 和证书路径必须使用已配置的真实域名。请求体限制为 16 KiB，代理只开放健康检查、现有品名接口和 C1 管理认证路径，其余路径返回 404。管理认证接口每个 IP 限 10 次/分钟并允许最多 3 个突发请求。
+将下面的 Nginx 规则并入现有 HTTPS 站点配置，在 `http` 上下文定义限流区。`server_name` 和证书路径必须使用已配置的真实域名。请求体限制为 16 KiB，代理只开放健康检查、现有品名接口、管理认证和账号接口，其余路径返回 404。认证接口每个 IP 限 10 次/分钟并允许最多 3 个突发请求，应用还会按手机号、来源和每日预算再次限制短信挑战。
 
 ```nginx
 limit_req_zone $binary_remote_addr zone=gpsr_api:10m rate=10r/m;
@@ -82,6 +84,14 @@ server {
         proxy_pass http://127.0.0.1:8001;
     }
 
+    location ~ ^/api/v1/auth/(challenge|register|login/password|login/sms|password/reset|me|sessions|sessions/[0-9a-f-]+|logout|account)$ {
+        limit_req zone=gpsr_api burst=3 nodelay;
+        limit_req_status 429;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_pass http://127.0.0.1:8001;
+    }
+
     location ~ ^/api/v1/gpsr/names/(refine|translate)$ {
         limit_req zone=gpsr_api burst=3 nodelay;
         limit_req_status 429;
@@ -97,7 +107,7 @@ server {
 
 切换前在测试域名或本机通过 `127.0.0.1:8001` 验证品名 API 和管理登录。执行 `nginx -t` 后 reload，确认公网健康检查、品名 API 和 CORS 正常，再停止旧的 `emag-gpsr-admin` 容器。回退时将 Nginx upstream 改回 8000 并 reload，保留新数据库迁移记录供修复，不删除新库。
 
-设置 `CORS_ALLOWED_ORIGINS` 为官网和管理端的完整来源地址，多个来源用逗号分隔，不带路径且不使用 `*`。仓库现有官网来源是 `https://emag.toutouapp.cn`。管理端若使用独立域名，需将该真实 HTTPS 来源加入环境变量后重启。Nginx 变更先运行 `nginx -t`，通过后再 reload。
+设置 `CORS_ALLOWED_ORIGINS` 为官网和扩展的完整来源地址，多个来源用逗号分隔，不带路径且不使用 `*`。仓库官网来源为 `https://emag.toutouapp.cn`，插件固定扩展 ID 对应 `chrome-extension://fmmgoccclamilkekkclfbfkladoejdgm`。管理端若使用独立域名，需将该真实 HTTPS 来源加入环境变量后重启。Nginx 变更先运行 `nginx -t`，通过后再 reload。
 
 ### 数据库迁移、备份和恢复
 
@@ -112,7 +122,7 @@ mysqldump --single-transaction --routines --triggers \
 
 数据库管理员、迁移账号、应用账号和备份账号分离。将现有 `mysql-server` 和新服务加入独立的 Docker 用户网络，容器之间通过 `mysql-server:3306` 通信，MySQL 不需要新增公网端口。运行服务只使用 `DATABASE_URL` 中的 DML 账号，Alembic 只使用 `MIGRATION_DATABASE_URL` 中的迁移账号。备份账号仅用于备份。
 
-管理员 MFA 密钥用于加密数据库中的 TOTP 秘钥，必须持久备份并与数据库备份分开保存。丢失密钥会令现有管理员无法登录，需要通过受控恢复流程重新初始化 MFA。
+管理员 MFA 密钥用于加密数据库中的 TOTP 秘钥，必须持久备份并与数据库备份分开保存。`AUTH_SECRET` 用于短信验证码哈希和来源标识，轮换会使未消费验证码失效。阿里云短信访问密钥应使用仅有 Dysmsapi 发送权限的 RAM 子账号。短信接口配置单条 60 秒间隔、单来源每小时 10 次和全局每日 100 条预算，发送异常也消耗冷却和额度。丢失 MFA 密钥会令现有管理员无法登录，需要通过受控恢复流程重新初始化 MFA。
 
 ## 30 天应用日志
 
@@ -132,6 +142,7 @@ docker compose up -d
 
 ```powershell
 $env:VITE_GPSR_API_ORIGIN = 'https://gpsr.example.com'
+$env:VITE_ACCOUNT_API_ORIGIN = 'https://emag.toutouapp.cn'
 npm ci
 npm run build
 ```
@@ -150,5 +161,15 @@ npm run build
 | `POST /api/v1/admin/auth/login`     | 用户名、密码和 TOTP 动态码                         | 短期 Bearer 会话令牌                   |
 | `GET /api/v1/admin/auth/me`         | Bearer 管理员会话                             | 当前管理员 ID 和角色                     |
 | `POST /api/v1/admin/auth/logout`    | Bearer 会话                                | 撤销当前会话并写入审计                      |
+| `POST /api/v1/auth/challenge`       | 手机号和用途 `register`、`login` 或 `reset` | 统一的验证码发送结果                         |
+| `POST /api/v1/auth/register`        | 手机号、注册验证码和至少 10 位密码                 | 官网安全 Cookie 会话                         |
+| `POST /api/v1/auth/login/password` | 手机号、密码和客户端类型                         | 官网 Cookie 或扩展 Bearer 会话               |
+| `POST /api/v1/auth/login/sms`      | 手机号、短信验证码和客户端类型                     | 官网 Cookie 或扩展 Bearer 会话               |
+| `POST /api/v1/auth/password/reset`  | 手机号、重置验证码和新密码                       | 密码更新并撤销全部设备                         |
+| `GET /api/v1/auth/me`               | Cookie 或 Bearer 会话                         | 当前会员账号                                 |
+| `GET /api/v1/auth/sessions`         | Cookie 或 Bearer 会话                         | 当前账号有效设备                             |
+| `DELETE /api/v1/auth/sessions/{id}` | Cookie 或 Bearer 会话                         | 撤销指定设备                                 |
+| `DELETE /api/v1/auth/sessions`      | Cookie 或 Bearer 会话                         | 撤销全部设备                                 |
+| `DELETE /api/v1/auth/account`       | Cookie 或 Bearer 会话                         | 移除账号手机号和密码，保留去标识化审计行             |
 
 两个 POST 接口匿名访问，由反向代理按客户端 IP 限流。提炼支持最长 2000 字符的标题，`sourceLanguage` 可填 `null`。翻译支持最长 160 字符的单行品名，原文语言可选 `zh-CN`、`ro`、`bg`、`hu`、`en`。如果原文语言与某个输出字段相同，该字段直接复用品名。
