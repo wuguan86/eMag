@@ -55,7 +55,7 @@ def get_current_user(
     token = bearer_token or request.cookies.get(COOKIE_NAME)
     if not token:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, '请先登录。', headers={'WWW-Authenticate': 'Bearer'})
-    if request.method not in {'GET', 'HEAD', 'OPTIONS'} and request.cookies.get(COOKIE_NAME):
+    if not bearer_token and request.method not in {'GET', 'HEAD', 'OPTIONS'} and request.cookies.get(COOKIE_NAME):
         csrf_cookie = request.cookies.get(CSRF_COOKIE, '')
         csrf_header = request.headers.get('x-csrf-token', '')
         origin = request.headers.get('origin', '')

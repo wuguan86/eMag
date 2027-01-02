@@ -61,6 +61,31 @@ def test_extension_translation_headers_are_allowed_by_cors(tmp_path):
         engine.dispose()
 
 
+def test_admin_plan_creation_with_bearer_ignores_seller_cookie_and_swagger_origin(tmp_path):
+    client, factory, engine, seller_token, _code, _plan_id = make_membership_client(tmp_path)
+    admin_id = str(uuid4())
+    admin_token, admin_token_hash, expires_at = issue_session(admin_id)
+    with factory() as session:
+        session.add_all([
+            User(id=admin_id, role='admin', username='operator', is_active=True),
+            AuthSession(id=str(uuid4()), user_id=admin_id, token_hash=admin_token_hash,
+                        expires_at=expires_at),
+        ])
+        session.commit()
+    client.cookies.set('emag_session', seller_token)
+    try:
+        response = client.post('/api/v1/admin/membership/plans',
+            headers={'Authorization': f'Bearer {admin_token}', 'Origin': 'http://testserver'},
+            json={'plan_code': 'admin_test', 'name': '管理端测试套餐',
+                  'entitlements': {'gpsr_translate': {'monthly_limit': 10}}})
+
+        assert response.status_code == 201
+        assert response.json()['plan_code'] == 'admin_test'
+    finally:
+        client.__exit__(None, None, None)
+        engine.dispose()
+
+
 def test_redeem_is_idempotent_and_entitlement_snapshot_survives_plan_update(tmp_path):
     client, factory, engine, token, code, plan_id = make_membership_client(tmp_path)
     headers = {'Authorization': f'Bearer {token}'}
