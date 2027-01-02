@@ -4,6 +4,7 @@ import { containsChinese, isProductNameLanguage } from './productNameSource';
 
 interface GpsrServiceOptions {
   origin: string;
+  accountOrigin: string;
   request: typeof fetch;
 }
 
@@ -11,6 +12,7 @@ const fail = (error: string): GpsrNameResponse => ({ ok: false, error });
 
 const serviceOptions: GpsrServiceOptions = {
   origin: normalizeGpsrApiOrigin(import.meta.env.VITE_GPSR_API_ORIGIN),
+  accountOrigin: import.meta.env.VITE_ACCOUNT_API_ORIGIN?.trim() ?? '',
   request: (input, options) => fetch(input, options),
 };
 
@@ -47,7 +49,8 @@ export async function handleGpsrNameRequest(message: unknown, options = serviceO
   if (!name || (refining ? name.length > productTitleLimit : !readLabelName(name))
     || (!isProductNameLanguage(sourceLanguage) && !(refining && sourceLanguage === null))
     || (!refining && sourceLanguage === 'zh-CN' && !containsChinese(name))) return fail('品名请求格式无效。');
-  if (!options.origin) return fail(configError);
+  const serviceOrigin = refining ? options.origin : options.accountOrigin || options.origin;
+  if (!serviceOrigin) return fail(configError);
 
   const unavailable = `${refining ? '提炼' : '翻译'}服务暂不可用，请稍后重试。`;
   try {
@@ -62,7 +65,7 @@ export async function handleGpsrNameRequest(message: unknown, options = serviceO
       requestHeaders['Idempotency-Key'] = crypto.randomUUID();
       requestHeaders['X-Client-Version'] = chrome.runtime?.getManifest?.().version ?? 'unknown';
     }
-    const response = await options.request(new URL(`/api/v1/gpsr/names/${route}`, options.origin), {
+    const response = await options.request(new URL(`/api/v1/gpsr/names/${route}`, serviceOrigin), {
       method: 'POST', headers: requestHeaders,
       body: JSON.stringify({ name, sourceLanguage }), signal: AbortSignal.timeout(20_000),
       credentials: 'omit', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer',

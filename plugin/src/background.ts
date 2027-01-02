@@ -19,6 +19,7 @@ interface AccountRequestMessage {
 }
 
 import { handleGpsrNameRequest } from './utils/gpsrTranslationProxy';
+import { readAccountRequestError } from './utils/accountResponse';
 import { emagMarketFromUrl } from './utils/emagMarket';
 import { productIdFromUrl } from './utils/structuredProduct';
 import { listingMarketFromUrl } from './content/listing/listingRoute';
@@ -56,8 +57,7 @@ async function handleAccountRequest(message: AccountRequestMessage): Promise<Rec
     body: message.action === 'me' || message.action === 'membership' || message.action === 'logout' ? undefined : JSON.stringify(message.payload ?? {}),
   });
   if (!response.ok) {
-    const body = await response.json().catch(() => ({})) as { detail?: string };
-    return { ok: false, error: body.detail ?? '账号请求失败，请稍后重试。' };
+    return { ok: false, error: await readAccountRequestError(response) };
   }
   if (message.action === 'logout') {
     await chrome.storage.session.remove(accountTokenKey);

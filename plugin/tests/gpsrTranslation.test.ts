@@ -7,13 +7,14 @@ import { readLabelName } from '../src/utils/gpsrNameProtocol';
 
 const names = { zh: '女士滑雪服', ro: 'Salopetă de schi', bg: 'Дамски ски костюм', hu: 'Női síruha' };
 const origin = 'https://gpsr.example.com';
+const accountOrigin = 'https://account.example.com';
 const translation = { type: 'TRANSLATE_GPSR_NAME', name: names.ro, sourceLanguage: 'ro' };
 
 function service(request = vi.fn<typeof fetch>().mockResolvedValue(Response.json(names))) {
   vi.stubGlobal('chrome', { storage: { session: {
     setAccessLevel: vi.fn(), get: vi.fn().mockResolvedValue({ 'emag.account.session': 'test-session-token' }),
   } } });
-  return { origin, request };
+  return { origin, accountOrigin, request };
 }
 
 afterEach(() => vi.unstubAllGlobals());
@@ -29,7 +30,7 @@ describe('GPSR 品名服务', () => {
     expect(sendMessage).toHaveBeenCalledExactlyOnceWith(translation);
     expect(options.request).toHaveBeenCalledTimes(1);
     const [url, request] = options.request.mock.calls[0];
-    expect(String(url)).toBe(`${origin}/api/v1/gpsr/names/translate`);
+    expect(String(url)).toBe(`${accountOrigin}/api/v1/gpsr/names/translate`);
     expect(JSON.parse(String(request?.body))).toEqual({ name: names.ro, sourceLanguage: 'ro' });
     expect(request?.headers).toMatchObject({ 'Content-Type': 'application/json' });
     expect(request?.headers).toMatchObject({ Authorization: 'Bearer test-session-token' });
@@ -48,6 +49,13 @@ describe('GPSR 品名服务', () => {
     expect(JSON.parse(String(request?.body))).toEqual({ name: title, sourceLanguage: null });
   });
 
+  it('账号服务未单独配置时使用品名服务处理翻译', async () => {
+    const options = service();
+    options.accountOrigin = '';
+    await expect(handleGpsrNameRequest(translation, options)).resolves.toMatchObject({ ok: true });
+    expect(String(options.request.mock.calls[0][0])).toBe(`${origin}/api/v1/gpsr/names/translate`);
+  });
+
   it('缺少语言或输入过长时避免发送请求', async () => {
     const sendMessage = vi.fn();
     vi.stubGlobal('chrome', { runtime: { sendMessage } });
@@ -63,7 +71,7 @@ describe('GPSR 品名服务', () => {
     for (const request of [null, { ...translation, name: 'a'.repeat(161) }, { ...translation, sourceLanguage: 'de' }]) {
       await expect(handleGpsrNameRequest(request, options)).resolves.toMatchObject({ ok: false, error: '品名请求格式无效。' });
     }
-    await expect(handleGpsrNameRequest(translation, { ...options, origin: '' })).resolves.toMatchObject({ ok: false, error: expect.stringContaining('服务地址') });
+    await expect(handleGpsrNameRequest(translation, { ...options, origin: '', accountOrigin: '' })).resolves.toMatchObject({ ok: false, error: expect.stringContaining('服务地址') });
     expect(options.request).not.toHaveBeenCalled();
   });
 
