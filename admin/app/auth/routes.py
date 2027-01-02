@@ -108,15 +108,18 @@ def current_session(user: User = Depends(require_admin)) -> UserResponse:
 
 
 @router.post('/logout', status_code=status.HTTP_204_NO_CONTENT)
-def logout(credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme),
-           user: User = Depends(get_current_user),
+def logout(credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+           user: User = Depends(require_admin),
            session: Session = Depends(get_database_session)) -> None:
+    if credentials is None:
+        raise HTTPException(401, '请使用管理端会话退出。')
     token_hash = sha256(credentials.credentials.encode('ascii', errors='ignore')).hexdigest()
     auth_session = session.scalar(select(AuthSession).where(
         AuthSession.user_id == user.id, AuthSession.token_hash == token_hash,
         AuthSession.revoked_at.is_(None)))
     if auth_session is not None:
         record_audit(session, actor_user_id=user.id, action='session.logout', reason='用户主动退出',
-                     before_value={'session_revoked': False}, after_value={'session_revoked': True})
+                     before_value={'session_revoked': False},
+                     after_value={'session_revoked': True, 'session_id': auth_session.id})
         auth_session.revoked_at = datetime.now(timezone.utc)
         session.commit()

@@ -14,12 +14,15 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from .admin_overview import router as admin_overview_router
+from .admin_users import router as admin_users_router
 from .auth.routes import router as admin_auth_router
 from .auth.phone import router as account_auth_router
 from .database import create_database_engine, create_session_factory
 from .model import ModelError, NameModel
 from .memberships import router as membership_router
 from .quotas import router as quota_router
+from .quotas.routes import finish_model_quota
 from .auth.routes import get_current_user, get_database_session
 from .memberships.routes import current_entitlements, period_bounds, utc_now
 from .models import QuotaAccount, QuotaLedger, User
@@ -56,6 +59,15 @@ def create_app(settings: Settings | None = None, *, model_transport: httpx.Async
     application.include_router(account_auth_router)
     application.include_router(membership_router)
     application.include_router(quota_router)
+    application.include_router(admin_users_router)
+    application.include_router(admin_overview_router)
+
+    @application.middleware('http')
+    async def prevent_admin_caching(request: Request, call_next):
+        response = await call_next(request)
+        if request.url.path.startswith('/api/v1/admin/'):
+            response.headers['Cache-Control'] = 'no-store'
+        return response
     cors_origins = settings.allowed_origins if settings else tuple(
         origin.strip().rstrip('/') for origin in os.getenv('CORS_ALLOWED_ORIGINS', '').split(',')
         if origin.strip())
@@ -67,6 +79,8 @@ def create_app(settings: Settings | None = None, *, model_transport: httpx.Async
     @application.exception_handler(RequestValidationError)
     async def invalid_request(_request: Request, error: RequestValidationError) -> JSONResponse:
         # 校验错误只返回字段提示，避免 FastAPI 的默认响应回显商品原标题。
+        if _request.url.path.startswith('/api/v1/admin/'):
+            return JSONResponse(status_code=422, content={'detail': '管理请求的必填项、格式或数值范围无效。'})
         language_error = any(item['loc'][-1:] == ('sourceLanguage',) for item in error.errors())
         return JSONResponse(status_code=422, content={
             'detail': '请确认并选择正确的原文语言。' if language_error else '品名请求格式或长度无效，请检查后重试。',
@@ -136,20 +150,12 @@ def create_app(settings: Settings | None = None, *, model_transport: httpx.Async
         try:
             names = await request.app.state.name_model.translate(payload)
         except ModelError as error:
-            if error.status in {502, 504}:
-                ledger.status = 'pending_review'
-            else:
-                account.reserved -= 1
-                ledger.status = 'failed'
-            session.commit()
+            quota_status = 'pending_review' if error.status in {502, 504} else 'failed'
+            finish_model_quota(session, ledger.id, quota_status)
             request.app.state.operation_logger.warning('品名翻译失败，状态码 %d，额度状态 %s。',
-                                                       error.status, ledger.status)
+                                                       error.status, quota_status)
             raise HTTPException(error.status, str(error)) from None
-        account.reserved -= 1
-        account.consumed += 1
-        ledger.status = 'success'
-        ledger.result = names.model_dump()
-        session.commit()
+        finish_model_quota(session, ledger.id, 'success', names.model_dump())
         request.app.state.operation_logger.info('品名翻译完成，额度按一次用户任务结算。')
         return names
 

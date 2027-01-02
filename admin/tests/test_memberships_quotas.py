@@ -77,6 +77,7 @@ def test_admin_plan_creation_with_bearer_ignores_seller_cookie_and_swagger_origi
         response = client.post('/api/v1/admin/membership/plans',
             headers={'Authorization': f'Bearer {admin_token}', 'Origin': 'http://testserver'},
             json={'plan_code': 'admin_test', 'name': '管理端测试套餐',
+                  'reason': '测试管理端权限',
                   'entitlements': {'gpsr_translate': {'monthly_limit': 10}}})
 
         assert response.status_code == 201

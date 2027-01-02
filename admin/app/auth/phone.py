@@ -234,6 +234,12 @@ def password_login(payload: LoginRequest, response: Response,
     user = session.scalar(select(User).where(User.phone == phone, User.role == 'member', User.is_active.is_(True)))
     if user is None or not user.password_hash or not verify_password(user.password_hash, payload.password):
         raise HTTPException(401, '手机号或密码错误。')
+    # 验证密码后锁定账号，和停用、重置、删除账号串行，避免发放事后复活的会话。
+    verified_hash = user.password_hash
+    user = session.scalar(select(User).where(User.id == user.id, User.is_active.is_(True))
+                          .with_for_update().execution_options(populate_existing=True))
+    if user is None or user.password_hash != verified_hash:
+        raise HTTPException(401, '手机号或密码错误。')
     token, expires_at = _start_session(session, user, payload.device_name, payload.client_type)
     if payload.client_type == 'web':
         _set_web_cookies(response, token)
@@ -246,7 +252,8 @@ def sms_login(payload: SmsLoginRequest, response: Response,
               session: Session = Depends(get_database_session)) -> SessionResult:
     phone = normalize_phone(payload.phone)
     _consume(session, phone, 'login', payload.code)
-    user = session.scalar(select(User).where(User.phone == phone, User.role == 'member', User.is_active.is_(True)))
+    user = session.scalar(select(User).where(User.phone == phone, User.role == 'member', User.is_active.is_(True))
+                          .with_for_update())
     if user is None:
         session.commit()
         raise HTTPException(401, '手机号或验证码错误。')
@@ -281,7 +288,7 @@ def _clear_web_cookies(response: Response) -> None:
 def reset_password(payload: ResetRequest, session: Session = Depends(get_database_session)) -> None:
     phone = normalize_phone(payload.phone)
     _consume(session, phone, 'reset', payload.code)
-    user = session.scalar(select(User).where(User.phone == phone, User.role == 'member'))
+    user = session.scalar(select(User).where(User.phone == phone, User.role == 'member').with_for_update())
     if user is not None:
         user.password_hash = hash_password(payload.password)
         session.query(AuthSession).filter(AuthSession.user_id == user.id,
@@ -361,6 +368,8 @@ def logout(request: Request, response: Response, user: User = Depends(get_curren
 @router.delete('/account', status_code=204)
 def delete_account(request: Request, response: Response, user: User = Depends(get_current_user),
                    session: Session = Depends(get_database_session)) -> None:
+    user = session.scalar(select(User).where(User.id == user.id).with_for_update()
+                          .execution_options(populate_existing=True))
     record_audit(session, actor_user_id=user.id, action='account.deleted', reason='用户主动删除账号',
                  before_value={'account_active': user.is_active}, after_value={'account_active': False})
     session.query(AuthSession).filter(AuthSession.user_id == user.id).delete()

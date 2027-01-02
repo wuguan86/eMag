@@ -7,13 +7,15 @@ from uuid import uuid4
 import httpx
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 
 from app.auth.security import issue_session
 from app.database import Base
 from app.main import create_app
-from app.models import AuthSession, Membership, MembershipPlanVersion, User
+from app.memberships.routes import period_bounds
+from app.models import AuthSession, Membership, MembershipPlanVersion, QuotaAccount, QuotaLedger, User
+from app.quotas.routes import ReconcileRequest, reconcile_ledger
 from app.settings import Settings
 
 
@@ -94,6 +96,34 @@ def test_translate_calls_model_once_and_reuses_original_for_source_target():
     assert replay.status_code == 200
     assert replay.json() == response.json()
     assert conflict.status_code == 409
+
+
+def test_translation_settlement_preserves_concurrent_admin_reconciliation():
+    admin_id, pending_id, account_id = (str(uuid4()) for _ in range(3))
+
+    def handler(_request):
+        with client.factory() as session:
+            reconcile_ledger(session, session.get(QuotaLedger, pending_id), session.get(User, admin_id),
+                             ReconcileRequest(status='success', reason='确认上次翻译结果'))
+        return model_response(NAMES)
+
+    with make_client(handler) as client:
+        with client.factory() as session:
+            member = session.scalar(select(User).where(User.role == 'member'))
+            start, end = period_bounds(datetime.now(timezone.utc))
+            session.add_all([
+                User(id=admin_id, role='admin'),
+                QuotaAccount(id=account_id, user_id=member.id, entitlement_key='gpsr_translate',
+                             period_start=start, period_end=end, allowance=100, reserved=1, consumed=0),
+                QuotaLedger(id=pending_id, account_id=account_id, user_id=member.id, entitlement_key='gpsr_translate',
+                            request_id='previous-pending-translation', status='pending_review', units=1),
+            ])
+            session.commit()
+        reply = client.post(f'{API}/translate', json={'name': 'Vest', 'sourceLanguage': 'en'})
+        assert reply.status_code == 200
+        with client.factory() as session:
+            account = session.get(QuotaAccount, account_id)
+            assert (account.reserved, account.consumed) == (0, 2)
 
 
 def test_chinese_translation_uses_mt_options_without_thinking(monkeypatch):

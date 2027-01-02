@@ -8,6 +8,8 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from ..admin_inputs import AuditedRequest
+from ..audit import record_audit
 from ..auth.routes import get_current_user, get_database_session, require_admin
 from ..memberships.routes import current_entitlements, period_bounds, utc_now
 from ..models import Membership, MembershipPlanVersion, QuotaAccount, QuotaLedger, User
@@ -27,18 +29,20 @@ class SettleRequest(BaseModel):
     actual_units: int | None = Field(default=None, ge=0, le=100000)
 
 
-class GrantRequest(BaseModel):
-    user_id: str
-    plan_version_id: str
+class ReconcileRequest(SettleRequest, AuditedRequest):
+    pass
+
+
+class GrantRequest(AuditedRequest):
+    user_id: str = Field(min_length=1, max_length=36)
+    plan_version_id: str = Field(min_length=1, max_length=36)
     duration_days: int = Field(ge=1, le=3650)
     source: str = Field(default='gift', pattern=r'^(gift|compensation)$')
-    reason: str = Field(min_length=3, max_length=500)
 
 
-class MembershipChangeRequest(BaseModel):
+class MembershipChangeRequest(AuditedRequest):
     action: str = Field(pattern=r'^(extend|revoke)$')
     days: int | None = Field(default=None, ge=1, le=3650)
-    reason: str = Field(min_length=3, max_length=500)
 
 
 @router.post('/quotas/reservations')
@@ -119,15 +123,32 @@ def settle(request_id: str, payload: SettleRequest, user: User = Depends(get_cur
 
 
 @router.post('/admin/quotas/reservations/{request_id}/reconcile')
-def reconcile(request_id: str, payload: SettleRequest, admin: User = Depends(require_admin),
+def reconcile(request_id: str, payload: ReconcileRequest, admin: User = Depends(require_admin),
               session: Session = Depends(get_database_session)) -> dict:
-    if payload.status == 'unknown':
-        raise HTTPException(422, '对账结果必须为成功或明确失败。')
     ledger = session.scalar(select(QuotaLedger).where(
         QuotaLedger.request_id == request_id).with_for_update())
+    reconcile_ledger(session, ledger, admin, payload)
+    return ledger_result(ledger, replayed=False)
+
+
+@router.post('/admin/quotas/pending/{ledger_id}/reconcile')
+def reconcile_by_id(ledger_id: str, payload: ReconcileRequest, admin: User = Depends(require_admin),
+                    session: Session = Depends(get_database_session)) -> dict:
+    ledger = session.scalar(select(QuotaLedger).where(QuotaLedger.id == ledger_id).with_for_update())
+    reconcile_ledger(session, ledger, admin, payload)
+    return {'id': ledger.id, 'status': ledger.status, 'units': ledger.units}
+
+
+def reconcile_ledger(session: Session, ledger: QuotaLedger | None, admin: User, payload: ReconcileRequest) -> None:
+    if payload.status == 'unknown':
+        raise HTTPException(422, '对账结果必须为成功或明确失败。')
     if not ledger or ledger.status != 'pending_review':
         raise HTTPException(409, '仅待核实记录可人工对账。')
     account = session.scalar(select(QuotaAccount).where(QuotaAccount.id == ledger.account_id).with_for_update())
+    if not account or account.reserved < ledger.units:
+        raise HTTPException(409, '额度账户或预占数量异常，需核对原始流水。')
+    previous = {'status': ledger.status, 'units': ledger.units, 'reserved': account.reserved,
+                'consumed': account.consumed}
     if payload.status == 'failed':
         account.reserved -= ledger.units
         ledger.status = 'failed'
@@ -139,17 +160,32 @@ def reconcile(request_id: str, payload: SettleRequest, admin: User = Depends(req
         account.consumed += actual
         ledger.units = actual
         ledger.status = 'success'
-    from ..audit import record_audit
-    record_audit(session, actor_user_id=admin.id, action='quota.reconcile', reason='管理员核对权益额度结果',
-                 after_value={'request_id': request_id, 'status': ledger.status, 'units': ledger.units})
+    record_audit(session, actor_user_id=admin.id, action='quota.reconcile', reason=payload.reason, before_value=previous,
+                 after_value={'ledger_id': ledger.id, 'user_id': ledger.user_id, 'status': ledger.status,
+                              'units': ledger.units, 'reserved': account.reserved, 'consumed': account.consumed})
     session.commit()
-    return ledger_result(ledger, replayed=False)
+
+
+def finish_model_quota(session: Session, ledger_id: str, status: str, result: dict | None = None) -> None:
+    # 模型调用期间额度可能被其他任务或人工对账更新，结算时重新锁定并读取余额。
+    ledger = session.get(QuotaLedger, ledger_id, with_for_update=True, populate_existing=True)
+    if ledger is None or ledger.status != 'reserved':
+        raise HTTPException(409, '翻译额度状态已变更，请查询原请求。')
+    if status != 'pending_review':
+        account = session.get(QuotaAccount, ledger.account_id, with_for_update=True, populate_existing=True)
+        if account is None or account.reserved < ledger.units:
+            raise HTTPException(409, '翻译预占额度异常，需核对原始流水。')
+        account.reserved -= ledger.units
+        if status == 'success':
+            account.consumed += ledger.units
+    ledger.status = status
+    ledger.result = result
+    session.commit()
 
 
 @router.post('/admin/membership/grants', status_code=201)
 def grant(payload: GrantRequest, admin: User = Depends(require_admin),
           session: Session = Depends(get_database_session)) -> dict:
-    from ..audit import record_audit
     from ..memberships.routes import grant_membership
     target = session.get(User, payload.user_id)
     plan = session.get(MembershipPlanVersion, payload.plan_version_id)
@@ -167,7 +203,10 @@ def grant(payload: GrantRequest, admin: User = Depends(require_admin),
 def change_membership(membership_id: str, payload: MembershipChangeRequest,
                       admin: User = Depends(require_admin),
                       session: Session = Depends(get_database_session)) -> dict:
-    from ..audit import record_audit
+    owner = session.scalar(select(Membership.user_id).where(Membership.id == membership_id))
+    if not owner:
+        raise HTTPException(404, '会员权益记录不存在。')
+    session.scalar(select(User.id).where(User.id == owner).with_for_update())
     item = session.scalar(select(Membership).where(Membership.id == membership_id).with_for_update())
     if not item:
         raise HTTPException(404, '会员权益记录不存在。')
@@ -176,11 +215,14 @@ def change_membership(membership_id: str, payload: MembershipChangeRequest,
         if payload.days is None or item.status != 'active':
             raise HTTPException(422, '延期需要提供天数且权益必须有效。')
         item.expires_at = max(as_utc(item.expires_at), utc_now()) + timedelta(days=payload.days)
-    else:
+    elif item.status == 'active':
         item.status = 'revoked'
+    else:
+        return {'membership_id': item.id, 'status': item.status, 'expires_at': as_utc(item.expires_at)}
     record_audit(session, actor_user_id=admin.id, action=f'membership.{payload.action}', reason=payload.reason,
                  before_value=before,
-                 after_value={'status': item.status, 'starts_at': item.starts_at, 'expires_at': item.expires_at})
+                 after_value={'membership_id': item.id, 'user_id': item.user_id, 'status': item.status,
+                              'starts_at': item.starts_at, 'expires_at': item.expires_at})
     session.commit()
     return {'membership_id': item.id, 'status': item.status, 'expires_at': as_utc(item.expires_at)}
 

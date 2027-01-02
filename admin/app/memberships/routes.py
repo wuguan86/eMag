@@ -5,10 +5,11 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import select, update
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from ..admin_inputs import AuditedRequest
 from ..audit import record_audit
 from ..auth.routes import get_current_user, get_database_session, require_admin
 from ..models import (Membership, MembershipPlanVersion, QuotaAccount, RedemptionCampaign,
@@ -57,6 +58,10 @@ def snapshot(plan: MembershipPlanVersion) -> dict:
 
 def grant_membership(session: Session, user_id: str, plan: MembershipPlanVersion,
                      source: str, credential_id: str | None, duration_days: int) -> Membership:
+    # 同一卖家的兑换和赠送串行排期，首次发放时也有固定的锁定行。
+    active = session.scalar(select(User.is_active).where(User.id == user_id).with_for_update())
+    if not active:
+        raise HTTPException(409, '卖家账号已停用或不存在。')
     now = utc_now()
     expiry = session.scalar(select(Membership.expires_at).where(
         Membership.user_id == user_id, Membership.status == 'active', Membership.expires_at > now
@@ -70,15 +75,15 @@ def grant_membership(session: Session, user_id: str, plan: MembershipPlanVersion
     return membership
 
 
-class PlanCreate(BaseModel):
+class PlanCreate(AuditedRequest):
     plan_code: str = Field(min_length=2, max_length=64, pattern=r'^[a-z0-9_-]+$')
     name: str = Field(min_length=1, max_length=120)
     entitlements: dict[str, dict]
 
 
-class CampaignCreate(BaseModel):
+class CampaignCreate(AuditedRequest):
     name: str = Field(min_length=1, max_length=120)
-    plan_version_id: str
+    plan_version_id: str = Field(min_length=1, max_length=36)
     duration_days: int = Field(ge=1, le=3650)
     total_limit: int = Field(ge=1, le=1_000_000)
     starts_at: datetime
@@ -178,6 +183,8 @@ def create_plan(payload: PlanCreate, admin: User = Depends(require_admin),
         1 <= len(key) <= 64 and isinstance(value.get('monthly_limit'), int)
         and not isinstance(value.get('monthly_limit'), bool) and value['monthly_limit'] >= 0
         for key, value in payload.entitlements.items())
+    if not payload.name.strip():
+        raise HTTPException(422, '请填写套餐名称。')
     if not payload.entitlements or not valid_entitlements:
         raise HTTPException(422, '权益配置必须包含非负月额度。')
     version = (session.scalar(select(MembershipPlanVersion.version).where(
@@ -187,15 +194,18 @@ def create_plan(payload: PlanCreate, admin: User = Depends(require_admin),
                                  name=payload.name, entitlements=payload.entitlements,
                                  is_published=False, created_by=admin.id)
     session.add(item)
-    session.flush()
-    record_audit(session, actor_user_id=admin.id, action='membership.plan.create', reason='创建套餐版本',
-                 after_value={'plan_code': item.plan_code, 'version': version})
-    session.commit()
+    record_audit(session, actor_user_id=admin.id, action='membership.plan.create', reason=payload.reason,
+                 after_value={'plan_version_id': item.id, 'plan_code': item.plan_code, 'version': version})
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        raise HTTPException(409, '该套餐已有新版本，请刷新列表后重试。') from None
     return {'id': item.id, 'plan_code': item.plan_code, 'version': version}
 
 
 @router.post('/admin/membership/plans/{plan_id}/publish')
-def publish_plan(plan_id: str, admin: User = Depends(require_admin),
+def publish_plan(plan_id: str, payload: AuditedRequest, admin: User = Depends(require_admin),
                  session: Session = Depends(get_database_session)) -> dict:
     item = session.scalar(select(MembershipPlanVersion).where(
         MembershipPlanVersion.id == plan_id).with_for_update())
@@ -204,8 +214,9 @@ def publish_plan(plan_id: str, admin: User = Depends(require_admin),
     if not item.is_published:
         item.is_published = True
         item.published_at = utc_now()
-        record_audit(session, actor_user_id=admin.id, action='membership.plan.publish', reason='发布套餐版本',
-                     after_value={'plan_code': item.plan_code, 'version': item.version})
+        record_audit(session, actor_user_id=admin.id, action='membership.plan.publish', reason=payload.reason,
+                     after_value={'plan_version_id': item.id, 'plan_code': item.plan_code, 'version': item.version,
+                                  'published_at': item.published_at})
         session.commit()
     return {'id': item.id, 'published_at': as_utc(item.published_at) if item.published_at else None}
 
@@ -215,6 +226,8 @@ def create_campaign(payload: CampaignCreate, admin: User = Depends(require_admin
                     session: Session = Depends(get_database_session)) -> dict:
     plan = session.get(MembershipPlanVersion, payload.plan_version_id)
     starts_at, ends_at = as_utc(payload.starts_at), as_utc(payload.ends_at)
+    if not payload.name.strip():
+        raise HTTPException(422, '请填写活动名称。')
     if not plan or not plan.is_published or ends_at <= starts_at:
         raise HTTPException(422, '活动必须关联已发布套餐且有效期正确。')
     campaign = RedemptionCampaign(id=str(uuid4()), name=payload.name, plan_version_id=plan.id,
@@ -227,21 +240,23 @@ def create_campaign(payload: CampaignCreate, admin: User = Depends(require_admin
         session.add(RedemptionCode(id=str(uuid4()), campaign_id=campaign.id,
                                    code_hash=hashlib.sha256(raw.encode()).hexdigest()))
         codes.append(raw)
-    record_audit(session, actor_user_id=admin.id, action='membership.campaign.create', reason='创建兑换活动',
-                 after_value={'campaign_id': campaign.id, 'code_count': len(codes)})
+    record_audit(session, actor_user_id=admin.id, action='membership.campaign.create', reason=payload.reason,
+                 after_value={'campaign_id': campaign.id, 'plan_version_id': plan.id, 'code_count': len(codes),
+                              'is_active': True})
     session.commit()
     return {'campaign_id': campaign.id, 'codes': codes}
 
 
 @router.post('/admin/membership/campaigns/{campaign_id}/disable')
-def disable_campaign(campaign_id: str, admin: User = Depends(require_admin),
+def disable_campaign(campaign_id: str, payload: AuditedRequest, admin: User = Depends(require_admin),
                      session: Session = Depends(get_database_session)) -> dict:
-    campaign = session.get(RedemptionCampaign, campaign_id)
+    campaign = session.scalar(select(RedemptionCampaign).where(RedemptionCampaign.id == campaign_id).with_for_update())
     if not campaign:
         raise HTTPException(404, '兑换活动不存在。')
-    campaign.is_active = False
-    session.execute(update(RedemptionCode).where(RedemptionCode.campaign_id == campaign_id).values(is_active=False))
-    record_audit(session, actor_user_id=admin.id, action='membership.campaign.disable', reason='停用兑换活动',
-                 after_value={'campaign_id': campaign_id, 'is_active': False})
-    session.commit()
+    if campaign.is_active:
+        # 兑换时同样锁定活动并检查状态，停用活动即停用其所有未使用的代码。
+        campaign.is_active = False
+        record_audit(session, actor_user_id=admin.id, action='membership.campaign.disable', reason=payload.reason,
+                     before_value={'is_active': True}, after_value={'campaign_id': campaign_id, 'is_active': False})
+        session.commit()
     return {'campaign_id': campaign_id, 'is_active': False}

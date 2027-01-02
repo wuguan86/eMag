@@ -194,13 +194,21 @@ npm run build
 
 翻译调用在模型请求前事务预占一个 `gpsr_translate` 单位，成功后结算一个单位，确定失败释放额度。模型超时或上游连接结果不确定时保留预占并标记待核实，由管理员查询供应商结果后调用 `/api/v1/admin/quotas/reservations/{request_id}/reconcile` 结算。相同 `Idempotency-Key` 返回原任务状态或已缓存译文，不会重复调用模型。额度流水和会员调整均可通过审计记录追溯。
 
+### 运营后台接口
+
+管理端使用 C1 的 MFA Bearer 会话，部署和页面验收见 [运营后台说明](../dashboard/README.md)。管理写入请求，包括创建和发布套餐、创建和停用兑换活动、会员调整、额度对账、用户状态与会话管理，均须在 JSON 请求体填写 3 至 500 字的 `reason`。C1 主动退出仍沿用无参数接口并记录固定原因。写入与审计在同一事务提交。
+
+用户按手机号或 ID 通过 `POST /api/v1/admin/users/lookup` 精确查询。例如 `{"by":"phone","value":"+8613800000000"}`。活动设备列表返回设备类型和时间。停用账号和撤销活动会话同时提交，恢复账号后需重新登录。管理查询和操作响应均使用 `Cache-Control: no-store`。
+
+运营端通过 `GET /api/v1/admin/quotas/pending` 查看待核实流水，并使用返回的流水 ID 调用 `POST /api/v1/admin/quotas/pending/{id}/reconcile`。原按请求标识的对账路径仍可用。审计使用 `GET /api/v1/admin/audit`，可按带时区的 `start`、`end`、`actor_id` 和 `action` 筛选，每页 20 条，默认最近 7 天，单次时间范围上限为 90 天。
+
 ### 在本地创建 C3 验收数据
 
 让本地服务的 `DATABASE_URL` 和迁移命令的 `MIGRATION_DATABASE_URL` 使用各自账号连接 `emag_toolbox_test`，运行 `./.venv/Scripts/python.exe -m alembic upgrade head` 后启动 Uvicorn。在 MySQL 测试连接中用 `SELECT DATABASE();` 核对数据库名。若测试库还没有管理员，在当前 PowerShell 会话配置 `DATABASE_URL` 和与 Uvicorn 一致的 `ADMIN_MFA_ENCRYPTION_KEY`，再执行 `./.venv/Scripts/python.exe -m app.bootstrap_admin`，将返回的 TOTP 设置链接导入认证器。
 
 1. 打开 [本地 Swagger](http://127.0.0.1:8000/docs)，用 `POST /api/v1/admin/auth/login` 输入测试管理员用户名、密码和 TOTP。点击 **Authorize**，填返回的 `access_token`，输入时省略 `Bearer ` 前缀。
-2. 在 `POST /api/v1/admin/membership/plans` 创建套餐，输入 `{"plan_code":"c3-test","name":"C3 测试套餐","entitlements":{"gpsr_translate":{"monthly_limit":1}}}`，复制响应 `id`。
-3. 用 `POST /api/v1/admin/membership/plans/{plan_id}/publish` 发布该 ID。
+2. 在 `POST /api/v1/admin/membership/plans` 创建套餐，输入 `{"plan_code":"c3-test","name":"C3 测试套餐","entitlements":{"gpsr_translate":{"monthly_limit":1}},"reason":"本地验收套餐"}`，复制响应 `id`。
+3. 用 `POST /api/v1/admin/membership/plans/{plan_id}/publish` 发布该 ID，请求体为 `{"reason":"本地验收发布"}`。
 4. 在 `POST /api/v1/admin/membership/campaigns` 填下面的 JSON，将 `plan_version_id` 和时间替换为本次的值，让当前 UTC 时间落在活动区间内。PowerShell 可用 `[DateTime]::UtcNow.AddMinutes(-5).ToString('o')` 生成开始时间，用 `[DateTime]::UtcNow.AddDays(1).ToString('o')` 生成结束时间。复制响应 `codes[0]`，在官网测试卖家的「会员权益」中兑换。检查套餐、到期时间、余额和重置时间。明文兑换码只在创建响应中返回。
 
 ```json
@@ -211,7 +219,8 @@ npm run build
   "total_limit": 1,
   "starts_at": "2027-01-01T00:00:00Z",
   "ends_at": "2027-02-01T00:00:00Z",
-  "code_count": 1
+  "code_count": 1,
+  "reason": "本地验收活动"
 }
 ```
 
