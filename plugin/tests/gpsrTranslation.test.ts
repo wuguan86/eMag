@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { normalizeGpsrApiOrigin } from '../src/config/gpsrApi';
+import { normalizeAccountApiOrigin } from '../src/config/accountApi';
 import { refineProductName, translateProductName } from '../src/utils/gpsrTranslation';
 import { handleGpsrNameRequest } from '../src/utils/gpsrTranslationProxy';
 import { readLabelName } from '../src/utils/gpsrNameProtocol';
@@ -96,6 +97,14 @@ describe('GPSR 品名服务', () => {
     expect(normalizeGpsrApiOrigin('http://127.0.0.1:8000')).toBe('http://127.0.0.1:8000');
     expect(() => normalizeGpsrApiOrigin('http://gpsr.example.com')).toThrow();
     expect(() => normalizeGpsrApiOrigin('https://gpsr.example.com/api')).toThrow();
+  });
+
+  it('账号服务只允许 HTTPS 或本地回环 HTTP 根地址', () => {
+    expect(normalizeAccountApiOrigin('https://emag.toutouapp.cn')).toBe('https://emag.toutouapp.cn');
+    expect(normalizeAccountApiOrigin('http://127.0.0.1:8000')).toBe('http://127.0.0.1:8000');
+    expect(normalizeAccountApiOrigin('http://localhost:8000')).toBe('http://localhost:8000');
+    expect(() => normalizeAccountApiOrigin('http://emag.toutouapp.cn')).toThrow();
+    expect(() => normalizeAccountApiOrigin('http://192.168.1.5:8000')).toThrow();
   });
 
   it('使用 Chrome 120 已支持的 URL 构造函数解析服务地址', () => {

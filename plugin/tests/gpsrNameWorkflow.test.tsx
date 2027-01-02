@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDefaultGpsrLabelDraft } from '../src/utils/gpsrLabel';
 import type { ProductSnapshot } from '../src/types';
+import { AccountDialog } from '../src/components/AccountDialog';
 
 beforeEach(() => { vi.resetModules(); localStorage.clear(); vi.unstubAllGlobals(); });
 afterEach(async () => {
@@ -171,6 +172,19 @@ describe('GPSR 品名与译文关联', () => {
     expect(input('罗马尼亚语 · RO').value).toBe('Old Company');
     expect(input('保加利亚语 · BG').value).toBe('Old Company');
     expect(input('匈牙利语 · HU').value).toBe('Old Company');
+  });
+
+  it('扩展检测到有效账号会话后清除旧登录提示', async () => {
+    const sendMessage = vi.fn()
+      .mockResolvedValueOnce({ ok: false, error: '请登录账号后使用三语翻译。' });
+    stubNameService(sendMessage);
+    await mountWithOldNames();
+
+    fireEvent.click(screen.getByRole('button', { name: '翻译并生成三语品名' }));
+    await screen.findByText('请登录账号后使用三语翻译。');
+    vi.stubGlobal('chrome', { ...globalThis.chrome, runtime: { sendMessage: vi.fn(async () => ({ ok: true, phone: '+8613800000000' })) } });
+    render(<AccountDialog/>);
+    await waitFor(() => expect(screen.queryByText('请登录账号后使用三语翻译。')).toBeNull());
   });
 
   it.each(['保存回声', '另一窗口只改尺寸'])('Chrome %s先到时不应拒绝内容未编辑的慢翻译', async (event) => {

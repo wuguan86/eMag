@@ -12,6 +12,13 @@ export function useGpsrProductNames(label: ReturnType<typeof useGpsrLabelDraft>,
   const [pending, setPending] = useState<PendingNameAction>(null);
   const operation = useRef(0);
   useEffect(() => () => { operation.current += 1; }, []);
+  useEffect(() => {
+    const clearExpiredLoginMessage = () => {
+      setMessage((current) => current === '请登录账号后使用三语翻译。' ? '' : current);
+    };
+    window.addEventListener('account-session-updated', clearExpiredLoginMessage);
+    return () => window.removeEventListener('account-session-updated', clearExpiredLoginMessage);
+  }, []);
 
   const invalidate = (nextMessage: string) => {
     operation.current += 1;

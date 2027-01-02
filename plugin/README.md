@@ -33,7 +33,7 @@ npm run build
 3. 打开 `https://www.emag.ro/商品名称/pd/商品编码/`，点击右侧“卖家助手”。
 4. 工具栏扩展按钮提供独立的 GPSR 与 DoC 表单，无需停留在商品页。
 
-开发时运行 `npm run dev`，首次仍需加载生成的 `dist`；更改 Manifest 后重新加载扩展和商品页面。正式使用前重新执行 `npm run build`。
+开发时运行 `npm run dev`，本地模式默认将账号和 GPSR 请求发到 `http://127.0.0.1:8000`，官网链接指向 `http://127.0.0.1:5173/account/`。要在 Chrome 加载实际构建的扩展并连接本地服务，运行 `npm run build:local`，在 `chrome://extensions` 重新加载 `dist` 中的插件，再刷新商品页。若本地 API 或官网使用其他地址，可在构建前分别设置 `VITE_LOCAL_API_ORIGIN` 和 `VITE_LOCAL_WEB_ORIGIN`。本地后端的 `CORS_ALLOWED_ORIGINS` 需包含 `chrome-extension://fmmgoccclamilkekkclfbfkladoejdgm`，改动后重启后端。正式构建使用 `npm run build`，账号 API 和官网链接默认为官网地址，GPSR API 使用 `VITE_GPSR_API_ORIGIN` 配置。
 
 品名提炼和翻译需要连接 [GPSR 品名服务](../admin/README.md)。构建前设置 `VITE_GPSR_API_ORIGIN` 为服务的站点根地址，重载插件后即可匿名调用，无需用户注册或填写服务令牌。公网部署须通过 Nginx 等反向代理限制请求频率，不能直接公开 Uvicorn 端口。
 
