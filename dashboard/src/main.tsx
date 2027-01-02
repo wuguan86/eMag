@@ -40,7 +40,6 @@ function routeFromHash() {
 }
 
 interface Session {
-  access_token: string;
   expires_at: string;
 }
 
@@ -77,8 +76,8 @@ function Login({ onLogin, notice }: { onLogin: (operator: Operator) => void; not
             setError('');
             try {
               const session = await createApi()<Session>(apiPath('/auth/login'), { body });
-              const operator = await createApi(session.access_token)<{ id: string }>(apiPath('/auth/me'));
-              onLogin({ ...session, id: operator.id });
+              const operator = await createApi()<Operator>(apiPath('/auth/me'));
+              onLogin({ id: operator.id, expires_at: operator.expires_at ?? session.expires_at });
             } catch (failure) {
               setError(requestError(failure));
               form.resetFields(['password', 'totp_code']);
@@ -121,13 +120,27 @@ const expiredNotice = '管理会话已失效，请重新登录。';
 function Dashboard() {
   const [session, setSession] = useState<Operator>();
   const [notice, setNotice] = useState('');
+  const [restoring, setRestoring] = useState(true);
   const [logoutError, setLogoutError] = useState('');
   const [loggingOut, setLoggingOut] = useState(false);
   const [route, setRoute] = useState(routeFromHash);
-  const api = useMemo(() => createApi(session?.access_token, () => {
+  const api = useMemo(() => createApi(undefined, () => {
     setNotice(expiredNotice);
-    setSession((current) => current === session ? undefined : current);
-  }), [session]);
+    setSession(undefined);
+  }), []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void createApi()<Operator>(apiPath('/auth/me')).then((operator) => {
+      if (!cancelled) setSession(operator);
+    }).catch((failure: unknown) => {
+      if (!cancelled) setNotice(failure instanceof Error && 'status' in failure && failure.status === 401
+        ? '' : requestError(failure));
+    }).finally(() => {
+      if (!cancelled) setRestoring(false);
+    });
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     const onRoute = () => setRoute(routeFromHash());
@@ -143,6 +156,10 @@ function Dashboard() {
     }, Math.max(0, Date.parse(session.expires_at) - Date.now()));
     return () => window.clearTimeout(timer);
   }, [session]);
+
+  if (restoring) {
+    return <main className="login-screen"><Spin aria-label="正在验证管理员会话" /></main>;
+  }
 
   if (!session) {
     return <Login notice={notice} onLogin={(operator) => {

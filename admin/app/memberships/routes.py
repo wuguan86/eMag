@@ -63,9 +63,13 @@ def grant_membership(session: Session, user_id: str, plan: MembershipPlanVersion
     if not active:
         raise HTTPException(409, '卖家账号已停用或不存在。')
     now = utc_now()
-    expiry = session.scalar(select(Membership.expires_at).where(
-        Membership.user_id == user_id, Membership.status == 'active', Membership.expires_at > now
-    ).order_by(Membership.expires_at.desc()).limit(1).with_for_update())
+    same_plan_expiries = session.scalars(select(Membership.expires_at).join(
+        MembershipPlanVersion, Membership.plan_version_id == MembershipPlanVersion.id
+    ).where(
+        Membership.user_id == user_id, Membership.status == 'active',
+        MembershipPlanVersion.plan_code == plan.plan_code, Membership.expires_at > now
+    ).with_for_update()).all()
+    expiry = max((as_utc(value) for value in same_plan_expiries), default=None)
     starts_at = max(as_utc(expiry), now) if expiry is not None else now
     membership = Membership(id=str(uuid4()), user_id=user_id, plan_version_id=plan.id,
                             plan_snapshot=snapshot(plan), source=source, credential_id=credential_id,
@@ -120,7 +124,7 @@ def my_membership(user: User = Depends(get_current_user),
             QuotaAccount.user_id == user.id, QuotaAccount.entitlement_key == key,
             QuotaAccount.period_start == start))
         limit = int(definition.get('monthly_limit', 0))
-        effective_limit = account.allowance if account else limit
+        effective_limit = max(account.allowance, limit) if account else limit
         reserved = account.reserved if account else 0
         consumed = account.consumed if account else 0
         balances.append({'entitlement_key': key, 'monthly_limit': effective_limit, 'reserved': reserved,

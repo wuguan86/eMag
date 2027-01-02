@@ -54,7 +54,11 @@ function SummaryDetails({ summary }: { summary: Summary }) {
   ) : <p className="muted">—</p>;
 }
 
-function recordTarget(values: Summary): string {
+function recordTarget(action: string, values: Summary): string {
+  if (action === 'membership.plan.create' || action === 'membership.plan.publish') {
+    const planId = values.plan_version_id;
+    return typeof planId === 'string' ? planId : '—';
+  }
   const target = ['ledger_id', 'membership_id', 'campaign_id', 'plan_version_id', 'session_id', 'user_id']
     .find((key) => values[key]);
   return target ? String(values[target]) : '—';
@@ -108,7 +112,7 @@ function AuditTable({ api, path }: { api: Api; path: string }) {
           { title: '操作时间', width: 155, render: (_, row) => formatBeijingTime(row.created_at) },
           { title: '操作', width: 125, render: (_, row) => actions[row.action] ?? row.action },
           { title: '操作者 ID', width: 245, responsive: ['md'], dataIndex: 'actor_id' },
-          { title: '目标 ID', width: 245, responsive: ['md'], render: (_, row) => recordTarget(row.after) },
+          { title: '目标 ID', width: 245, responsive: ['md'], render: (_, row) => recordTarget(row.action, row.after) },
           { title: '原因', width: 230, responsive: ['md'], render: (_, row) => <p className="audit-reason">{row.reason}</p> },
         ]} expandable={{ expandedRowRender: (row) => (
           <div className="audit-summary">

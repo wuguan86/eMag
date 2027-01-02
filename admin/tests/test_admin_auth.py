@@ -36,8 +36,9 @@ def make_client(tmp_path):
         ])
         session.commit()
     settings = Settings('https://model.example/v1', 'test-model', 'model-test-key',
-                        database_url=f'sqlite:///{database_path}', admin_mfa_encryption_key=MFA_KEY)
-    client = TestClient(create_app(settings))
+                        database_url=f'sqlite:///{database_path}', admin_mfa_encryption_key=MFA_KEY,
+                        allowed_origins=('https://testserver',))
+    client = TestClient(create_app(settings), base_url='https://testserver')
     client.__enter__()
     return client, factory, secret, admin_id, member_id, engine
 
@@ -65,11 +66,25 @@ def test_admin_login_requires_password_and_totp_then_allows_logout(tmp_path):
             'username': 'operator', 'password': 'correct horse battery staple', 'totp_code': code,
         })
         assert response.status_code == 200
-        token = response.json()['access_token']
-        headers = {'Authorization': f'Bearer {token}'}
-        assert client.get('/api/v1/admin/auth/me', headers=headers).json()['role'] == 'admin'
-        assert client.post('/api/v1/admin/auth/logout', headers=headers).status_code == 204
-        assert client.get('/api/v1/admin/auth/me', headers=headers).status_code == 401
+        assert set(response.json()) == {'expires_at'}
+        cookie_headers = response.headers.get_list('set-cookie')
+        admin_cookie = next(value for value in cookie_headers if value.startswith('emag_admin_session='))
+        assert 'HttpOnly' in admin_cookie and 'Secure' in admin_cookie and 'SameSite=strict' in admin_cookie
+        assert 'Path=/api/v1/admin' in admin_cookie
+        assert client.get('/api/v1/admin/auth/me').json() == {
+            'id': admin_id, 'role': 'admin', 'expires_at': response.json()['expires_at'],
+        }
+        # 页面刷新后浏览器会继续发送 HttpOnly Cookie，当前会话仍可恢复。
+        assert client.get('/api/v1/admin/auth/me').status_code == 200
+        csrf_token = client.cookies.get('emag_admin_csrf')
+        assert client.post('/api/v1/admin/auth/logout', headers={'Origin': 'https://testserver'}).status_code == 403
+        logout = client.post('/api/v1/admin/auth/logout', headers={
+            'Origin': 'https://testserver', 'X-CSRF-Token': csrf_token,
+        })
+        assert logout.status_code == 204
+        assert client.cookies.get('emag_admin_session') is None
+        assert client.cookies.get('emag_admin_csrf') is None
+        assert client.get('/api/v1/admin/auth/me').status_code == 401
         with factory() as session:
             audit = session.query(AuditLog).one()
             assert audit.actor_user_id == admin_id

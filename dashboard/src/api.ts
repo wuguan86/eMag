@@ -1,5 +1,11 @@
 export type Api = <T>(path: string, options?: { body?: object; signal?: AbortSignal }) => Promise<T>;
 
+function readCsrfToken(): string {
+  const prefix = 'emag_admin_csrf=';
+  return typeof document === 'undefined' ? ''
+    : document.cookie.split('; ').find((item) => item.startsWith(prefix))?.slice(prefix.length) ?? '';
+}
+
 export class ApiError extends Error {
   readonly status: number;
 
@@ -13,18 +19,19 @@ export function createApi(token?: string, onUnauthorized?: () => void): Api {
   return async (path, { body, signal } = {}) => {
     const headers = new Headers({ Accept: 'application/json' });
     if (token) headers.set('Authorization', `Bearer ${token}`);
+    else if (body) headers.set('X-CSRF-Token', readCsrfToken());
     if (body) headers.set('Content-Type', 'application/json');
     const response = await fetch(path, {
       method: body ? 'POST' : 'GET',
       headers,
       body: body ? JSON.stringify(body) : undefined,
       signal,
-      credentials: 'omit',
+      credentials: 'include',
       cache: 'no-store',
       redirect: 'error',
     });
     const contentType = response.headers.get('Content-Type') ?? '';
-    if (response.status === 401 && token) onUnauthorized?.();
+    if (response.status === 401) onUnauthorized?.();
     const data = response.status !== 204 && contentType.includes('application/json') ? await response.json() : undefined;
     if (!response.ok) {
       const fallback = response.status === 403 ? '当前账号无管理权限。' : `请求失败（${response.status}）。`;

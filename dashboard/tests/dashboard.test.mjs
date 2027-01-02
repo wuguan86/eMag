@@ -12,7 +12,7 @@ test('管理请求只携带当前 Bearer 会话并跳过浏览器缓存', async 
   context.mock.method(globalThis, 'fetch', (url, init) => {
     assert.equal(url, '/api/v1/admin/users/lookup');
     assert.equal(init.headers.get('Authorization'), 'Bearer test-session');
-    assert.equal(init.credentials, 'omit');
+    assert.equal(init.credentials, 'include');
     assert.equal(init.cache, 'no-store');
     assert.equal(init.redirect, 'error');
     assert.equal(init.method, 'POST');
@@ -37,6 +37,25 @@ test('受保护请求被拒绝时区分过期和权限不足', async (context) =
   status = 401;
   await assert.rejects(api(apiPath('/overview')), { status: 401 });
   assert.equal(expired, 1);
+});
+
+test('Cookie 会话写请求携带 CSRF 令牌', async (context) => {
+  const originalDocument = globalThis.document;
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: { cookie: 'emag_admin_csrf=test-csrf-token' },
+  });
+  context.after(() => {
+    if (originalDocument === undefined) delete globalThis.document;
+    else Object.defineProperty(globalThis, 'document', { configurable: true, value: originalDocument });
+  });
+  context.mock.method(globalThis, 'fetch', (_url, init) => {
+    assert.equal(init.credentials, 'include');
+    assert.equal(init.headers.get('Authorization'), null);
+    assert.equal(init.headers.get('X-CSRF-Token'), 'test-csrf-token');
+    return Promise.resolve(Response.json({ ok: true }));
+  });
+  assert.deepEqual(await createApi()('/api/v1/admin/auth/logout', { body: {} }), { ok: true });
 });
 
 test('退出接口的 204 响应无需读取 JSON', async (context) => {

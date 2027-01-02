@@ -39,7 +39,7 @@ export function Plans({ api }: { api: Api }) {
           { title: '版本 ID', render: (_, row) => <Typography.Text copyable={{ text: row.id }}>{row.id}</Typography.Text> },
           { title: '状态', render: (_, row) => <Tag color={row.published_at ? 'success' : 'default'}>
             {row.published_at ? '已发布' : '草稿'}</Tag> },
-          { title: '操作', render: (_, row) => row.published_at ? formatBeijingTime(row.published_at)
+          { title: '发布时间', render: (_, row) => row.published_at ? formatBeijingTime(row.published_at)
             : <Button type="link" onClick={() => setPublishing(row)}>发布</Button> },
         ]} />
       <Pager page={plans.page} hasMore={plans.hasMore} onChange={plans.setPage} />

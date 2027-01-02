@@ -22,7 +22,10 @@ def dashboard(tmp_path):
         })
         assert login.status_code == 200
         assert login.headers['cache-control'] == 'no-store'
-        yield client, factory, {'Authorization': 'Bearer ' + login.json()['access_token']}, admin_id, member_id
+        yield client, factory, {
+            'Origin': 'https://testserver',
+            'X-CSRF-Token': client.cookies.get('emag_admin_csrf'),
+        }, admin_id, member_id
     finally:
         client.__exit__(None, None, None)
         engine.dispose()
@@ -44,7 +47,7 @@ def test_user_lookup_and_session_revocation(dashboard):
     second_device, second_session = issue_device(factory, member_id)
     lookup = f'{ADMIN}/users/lookup'
     seller = f'{ADMIN}/users/{member_id}'
-    assert client.post(lookup, json={'by': 'id', 'value': member_id}).status_code == 401
+    assert client.post(lookup, json={'by': 'id', 'value': member_id}).status_code == 403
     assert client.post(lookup, headers=first_session, json={'by': 'id', 'value': member_id}).status_code == 403
     assert client.get(f'{ADMIN}/audit', headers=first_session).status_code == 403
     by_phone = client.post(lookup, headers=admin, json={'by': 'phone', 'value': '+40 (123) 456-789'})
@@ -166,6 +169,7 @@ def test_membership_operations_and_quota_reconciliation_are_auditable(dashboard)
     response = client.get(f'{ADMIN}/audit', headers=admin, params={'actor_id': admin_id})
     assert code not in response.text and '不能进入运营响应的模型正文' not in response.text
     entries = {item['action']: item for item in response.json()['items']}
+    assert entries['membership.plan.create']['after']['plan_version_id'] == plan_id
     assert entries['membership.plan.publish']['after']['plan_version_id'] == plan_id
     assert entries['membership.extend']['after']['membership_id'] == membership_id
     assert entries['quota.reconcile']['after']['ledger_id'] == pending['id']

@@ -14,6 +14,7 @@ from app.memberships import routes as membership_routes
 from app.models import (AuthSession, Membership, MembershipPlanVersion, QuotaAccount,
                         QuotaLedger, RedemptionCampaign, RedemptionCode, User)
 from app.settings import Settings
+from app.timestamps import as_utc
 
 
 def make_membership_client(tmp_path):
@@ -104,6 +105,71 @@ def test_redeem_is_idempotent_and_entitlement_snapshot_survives_plan_update(tmp_
             assert membership.plan_snapshot['entitlements']['gpsr_translate']['monthly_limit'] == 3
             campaign = session.scalar(select(RedemptionCampaign))
             assert campaign.used_count == 1
+    finally:
+        client.__exit__(None, None, None)
+        engine.dispose()
+
+
+def test_higher_plan_redeems_immediately_and_raises_existing_monthly_quota(tmp_path):
+    client, factory, engine, token, c3_code, c3_plan_id = make_membership_client(tmp_path)
+    headers = {'Authorization': f'Bearer {token}'}
+    c4_code = 'upgrade-c4-code-12345'
+    try:
+        with factory() as session:
+            c3_plan = session.get(MembershipPlanVersion, c3_plan_id)
+            c3_plan.entitlements = {'gpsr_translate': {'monthly_limit': 1}}
+            user_id = session.scalar(select(User.id))
+            c4_plan = MembershipPlanVersion(
+                id=str(uuid4()), plan_code='c4-test', version=1, name='C4 测试套餐',
+                entitlements={'gpsr_translate': {'monthly_limit': 500}}, is_published=True,
+                published_at=datetime.now(timezone.utc), created_by=user_id)
+            c4_campaign = RedemptionCampaign(
+                id=str(uuid4()), name='C4 兑换测试', plan_version_id=c4_plan.id, duration_days=30,
+                total_limit=2, used_count=0, starts_at=datetime.now(timezone.utc) - timedelta(minutes=1),
+                ends_at=datetime.now(timezone.utc) + timedelta(days=1), is_active=True, created_by=user_id)
+            session.add_all([c4_plan, c4_campaign, RedemptionCode(
+                id=str(uuid4()), campaign_id=c4_campaign.id,
+                code_hash=sha256(c4_code.encode()).hexdigest(), is_active=True)])
+            session.commit()
+
+        c3_redemption = client.post('/api/v1/membership/redeem', headers=headers, json={
+            'code': c3_code, 'request_id': 'upgrade-scenario-c3-0001',
+        })
+        assert c3_redemption.status_code == 200
+        reserved = client.post('/api/v1/quotas/reservations', headers=headers, json={
+            'entitlement_key': 'gpsr_translate', 'request_id': 'upgrade-scenario-use-0001', 'units': 1,
+        })
+        assert reserved.status_code == 200
+        settled = client.post('/api/v1/quotas/reservations/upgrade-scenario-use-0001/settle',
+                              headers=headers, json={'status': 'success'})
+        assert settled.status_code == 200
+        with factory() as session:
+            c3_membership = session.get(Membership, c3_redemption.json()['membership_id'])
+            c3_plan = session.get(MembershipPlanVersion, c3_plan_id)
+            renewal = membership_routes.grant_membership(
+                session, c3_membership.user_id, c3_plan, 'gift', None, 30)
+            session.commit()
+            assert as_utc(renewal.starts_at) == as_utc(c3_membership.expires_at)
+
+        c4_redemption = client.post('/api/v1/membership/redeem', headers=headers, json={
+            'code': c4_code, 'request_id': 'upgrade-scenario-c4-0001',
+        })
+        assert c4_redemption.status_code == 200
+        account = client.get('/api/v1/membership/me', headers=headers).json()
+        assert any(item['plan']['name'] == 'C4 测试套餐' for item in account['memberships'])
+        quota = next(item for item in account['quotas'] if item['entitlement_key'] == 'gpsr_translate')
+        assert quota['monthly_limit'] == 500
+        assert quota['consumed'] == 1
+        assert quota['available'] == 499
+
+        with factory() as session:
+            c3_membership = session.get(Membership, c3_redemption.json()['membership_id'])
+            c4_membership = session.get(Membership, c4_redemption.json()['membership_id'])
+            assert as_utc(c4_membership.starts_at) <= datetime.now(timezone.utc)
+            ledger = session.scalar(select(QuotaLedger).where(
+                QuotaLedger.request_id == 'upgrade-scenario-use-0001'))
+            quota_account = session.get(QuotaAccount, ledger.account_id)
+            assert ledger.status == 'success' and quota_account.allowance == 1
     finally:
         client.__exit__(None, None, None)
         engine.dispose()

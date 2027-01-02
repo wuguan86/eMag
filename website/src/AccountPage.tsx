@@ -113,7 +113,7 @@ export function AccountPage() {
         <section className="membership-status" aria-labelledby="membership-title">
           <h3 id="membership-title">会员权益</h3>
           {membership === null ? <p>{membershipError || '正在读取会员权益…'}</p> : membership.memberships.length ? membership.memberships.map((item) => <p key={item.id}>{item.plan.name} · 到期 <time dateTime={item.expires_at}>{formatBeijingTime(item.expires_at)}</time></p>) : <p>当前没有生效的会员权益</p>}
-          {membership?.quotas.map((quota) => <p key={quota.entitlement_key}>{quota.entitlement_key}：可用 {quota.available} / {quota.monthly_limit}，<time dateTime={quota.reset_at}>{formatBeijingTime(quota.reset_at)}</time> 重置</p>)}
+          {membership?.quotas.map((quota) => <p key={quota.entitlement_key}>{quota.entitlement_key === 'gpsr_translate' ? '三语翻译' : quota.entitlement_key}：可用 {quota.available} / {quota.monthly_limit}，<time dateTime={quota.reset_at}>{formatBeijingTime(quota.reset_at)}</time> 重置</p>)}
           {membership && <small>更新于 <time dateTime={membership.updated_at}>{formatBeijingTime(membership.updated_at)}</time>（北京时间）</small>}
           <form onSubmit={(event) => { event.preventDefault(); void run(() => apiRequest('/membership/redeem', { method: 'POST', body: JSON.stringify({ code: redeemCode, request_id: crypto.randomUUID() }) }), '兑换成功。'); setRedeemCode(''); }}>
             <label>兑换码<input value={redeemCode} onChange={(event) => setRedeemCode(event.target.value)} autoComplete="off" required/></label>

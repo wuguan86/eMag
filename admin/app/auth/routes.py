@@ -1,9 +1,11 @@
 from datetime import datetime, timezone
 from hashlib import sha256
+from math import ceil
+import secrets
 from uuid import uuid4
 from collections.abc import Generator
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -19,6 +21,9 @@ router = APIRouter(prefix='/api/v1/admin/auth', tags=['管理端认证'])
 bearer_scheme = HTTPBearer(auto_error=False)
 COOKIE_NAME = 'emag_session'
 CSRF_COOKIE = 'emag_csrf'
+ADMIN_COOKIE_NAME = 'emag_admin_session'
+ADMIN_CSRF_COOKIE = 'emag_admin_csrf'
+SESSION_COOKIE_PATH = '/api/v1/admin'
 
 
 class AdminLoginRequest(BaseModel):
@@ -28,14 +33,13 @@ class AdminLoginRequest(BaseModel):
 
 
 class SessionResponse(BaseModel):
-    access_token: str
-    token_type: str = 'bearer'
     expires_at: datetime
 
 
 class UserResponse(BaseModel):
     id: str
     role: str
+    expires_at: datetime | None = None
 
 
 def get_database_session(request: Request) -> Generator[Session, None, None]:
@@ -51,12 +55,15 @@ def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     session: Session = Depends(get_database_session),
 ) -> User:
+    is_admin_route = request.url.path.startswith('/api/v1/admin/')
+    cookie_name = ADMIN_COOKIE_NAME if is_admin_route else COOKIE_NAME
+    csrf_cookie_name = ADMIN_CSRF_COOKIE if is_admin_route else CSRF_COOKIE
     bearer_token = credentials.credentials if credentials and credentials.scheme.lower() == 'bearer' else None
-    token = bearer_token or request.cookies.get(COOKIE_NAME)
+    token = bearer_token or request.cookies.get(cookie_name)
     if not token:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, '请先登录。', headers={'WWW-Authenticate': 'Bearer'})
-    if not bearer_token and request.method not in {'GET', 'HEAD', 'OPTIONS'} and request.cookies.get(COOKIE_NAME):
-        csrf_cookie = request.cookies.get(CSRF_COOKIE, '')
+    if not bearer_token and request.method not in {'GET', 'HEAD', 'OPTIONS'} and request.cookies.get(cookie_name):
+        csrf_cookie = request.cookies.get(csrf_cookie_name, '')
         csrf_header = request.headers.get('x-csrf-token', '')
         origin = request.headers.get('origin', '')
         if not csrf_cookie or csrf_cookie != csrf_header or origin not in getattr(request.app.state, 'allowed_origins', ()):
@@ -85,7 +92,7 @@ def require_admin(user: User = Depends(get_current_user)) -> User:
 
 
 @router.post('/login', response_model=SessionResponse)
-def login(payload: AdminLoginRequest, request: Request,
+def login(payload: AdminLoginRequest, request: Request, response: Response,
           session: Session = Depends(get_database_session)) -> SessionResponse:
     user = session.scalar(select(User).where(User.username == payload.username, User.role == 'admin'))
     encryption_key = getattr(request.app.state, 'admin_mfa_encryption_key', '')
@@ -99,21 +106,27 @@ def login(payload: AdminLoginRequest, request: Request,
     token, token_hash, expires_at = issue_session(user.id)
     session.add(AuthSession(id=str(uuid4()), user_id=user.id, token_hash=token_hash, expires_at=expires_at))
     session.commit()
-    return SessionResponse(access_token=token, expires_at=expires_at)
+    max_age = max(0, ceil((expires_at - datetime.now(timezone.utc)).total_seconds()))
+    response.set_cookie(ADMIN_COOKIE_NAME, token, max_age=max_age, httponly=True, secure=True,
+                        samesite='strict', path=SESSION_COOKIE_PATH)
+    response.set_cookie(ADMIN_CSRF_COOKIE, secrets.token_urlsafe(24), max_age=max_age, httponly=False,
+                        secure=True, samesite='strict', path='/')
+    return SessionResponse(expires_at=expires_at)
 
 
 @router.get('/me', response_model=UserResponse)
-def current_session(user: User = Depends(require_admin)) -> UserResponse:
-    return UserResponse(id=user.id, role=user.role)
+def current_session(request: Request, user: User = Depends(require_admin)) -> UserResponse:
+    return UserResponse(id=user.id, role=user.role,
+                        expires_at=getattr(request.state, 'web_session_expires_at', None))
 
 
 @router.post('/logout', status_code=status.HTTP_204_NO_CONTENT)
-def logout(credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+def logout(request: Request, response: Response,
+           credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
            user: User = Depends(require_admin),
            session: Session = Depends(get_database_session)) -> None:
-    if credentials is None:
-        raise HTTPException(401, '请使用管理端会话退出。')
-    token_hash = sha256(credentials.credentials.encode('ascii', errors='ignore')).hexdigest()
+    token = credentials.credentials if credentials else request.cookies.get(ADMIN_COOKIE_NAME, '')
+    token_hash = sha256(token.encode('ascii', errors='ignore')).hexdigest()
     auth_session = session.scalar(select(AuthSession).where(
         AuthSession.user_id == user.id, AuthSession.token_hash == token_hash,
         AuthSession.revoked_at.is_(None)))
@@ -123,3 +136,6 @@ def logout(credentials: HTTPAuthorizationCredentials | None = Depends(bearer_sch
                      after_value={'session_revoked': True, 'session_id': auth_session.id})
         auth_session.revoked_at = datetime.now(timezone.utc)
         session.commit()
+    response.delete_cookie(ADMIN_COOKIE_NAME, path=SESSION_COOKIE_PATH, secure=True,
+                           httponly=True, samesite='strict')
+    response.delete_cookie(ADMIN_CSRF_COOKIE, path='/', secure=True, samesite='strict')
