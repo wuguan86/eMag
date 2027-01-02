@@ -1,5 +1,7 @@
+import asyncio
 import logging
 import os
+import re
 from hashlib import sha256
 import json
 from collections.abc import Awaitable
@@ -23,6 +25,7 @@ from .model import ModelError, NameModel
 from .memberships import router as membership_router
 from .quotas import router as quota_router
 from .quotas.routes import finish_model_quota
+from .rate_limit import SlidingWindowLimiter
 from .auth.routes import get_current_user, get_database_session
 from .memberships.routes import current_entitlements, period_bounds, utc_now
 from .models import QuotaAccount, QuotaLedger, User
@@ -46,6 +49,8 @@ def create_app(settings: Settings | None = None, *, model_transport: httpx.Async
         async with service_logging() as operation_logger, httpx.AsyncClient(transport=model_transport, timeout=15) as client:
             application.state.operation_logger = operation_logger
             application.state.name_model = NameModel(config, client)
+            application.state.name_limiter = SlidingWindowLimiter()
+            application.state.name_system_limit = 300
             application.state.admin_mfa_encryption_key = config.admin_mfa_encryption_key
             application.state.allowed_origins = config.allowed_origins
             engine = create_database_engine(config.database_url) if config.database_url else None
@@ -64,6 +69,15 @@ def create_app(settings: Settings | None = None, *, model_transport: httpx.Async
 
     @application.middleware('http')
     async def prevent_admin_caching(request: Request, call_next):
+        if request.url.path == '/api/v1/gpsr/names/translate' and request.method == 'POST':
+            client_version = request.headers.get('x-client-version', '').strip()
+            if not client_version:
+                version_label = 'legacy'
+            else:
+                version_label = client_version if re.fullmatch(
+                    r'[A-Za-z0-9._+-]{1,32}', client_version) else 'invalid'
+            operation_logger = getattr(request.app.state, 'operation_logger', logger)
+            operation_logger.info('GPSR 翻译客户端版本调用，版本 %s。', version_label)
         response = await call_next(request)
         if request.url.path.startswith('/api/v1/admin/'):
             response.headers['Cache-Control'] = 'no-store'
@@ -74,7 +88,8 @@ def create_app(settings: Settings | None = None, *, model_transport: httpx.Async
     if cors_origins:
         application.add_middleware(CORSMiddleware, allow_origins=list(cors_origins),
                                    allow_credentials=True, allow_methods=['GET', 'POST', 'DELETE'],
-                                   allow_headers=['Authorization', 'Content-Type', 'X-CSRF-Token', 'Idempotency-Key'])
+                                   allow_headers=['Authorization', 'Content-Type', 'X-CSRF-Token', 'Idempotency-Key',
+                                                  'X-Client-Version'])
 
     @application.exception_handler(RequestValidationError)
     async def invalid_request(_request: Request, error: RequestValidationError) -> JSONResponse:
@@ -82,9 +97,30 @@ def create_app(settings: Settings | None = None, *, model_transport: httpx.Async
         if _request.url.path.startswith('/api/v1/admin/'):
             return JSONResponse(status_code=422, content={'detail': '管理请求的必填项、格式或数值范围无效。'})
         language_error = any(item['loc'][-1:] == ('sourceLanguage',) for item in error.errors())
-        return JSONResponse(status_code=422, content={
-            'detail': '请确认并选择正确的原文语言。' if language_error else '品名请求格式或长度无效，请检查后重试。',
-        })
+        content = {'detail': '请确认并选择正确的原文语言。' if language_error
+                   else '品名请求格式或长度无效，请检查后重试。'}
+        if _request.url.path.startswith('/api/v1/gpsr/names/'):
+            content['code'] = 'invalid_input'
+        return JSONResponse(status_code=422, content=content)
+
+    @application.exception_handler(HTTPException)
+    async def name_http_error(request: Request, error: HTTPException) -> JSONResponse:
+        if not request.url.path.startswith('/api/v1/gpsr/names/'):
+            return JSONResponse(status_code=error.status_code, content={'detail': error.detail},
+                                headers=error.headers)
+        detail = str(error.detail)
+        code = {
+            401: 'auth_required',
+            403: 'entitlement_required',
+            409: 'request_conflict',
+            429: 'quota_exhausted' if '额度' in detail else 'rate_limited',
+            502: 'model_unavailable',
+            504: 'model_timeout',
+        }.get(error.status_code, 'service_unavailable')
+        if error.status_code == 409 and '待核实' in detail:
+            code = 'result_pending_review'
+        return JSONResponse(status_code=error.status_code, content={'code': code, 'detail': detail},
+                            headers=error.headers)
 
     @application.get('/health')
     async def health() -> dict[str, str]:
@@ -92,6 +128,7 @@ def create_app(settings: Settings | None = None, *, model_transport: httpx.Async
 
     @application.post('/api/v1/gpsr/names/refine')
     async def refine(payload: RefineRequest, request: Request) -> RefinedName:
+        await limit_name_request(request, 'refine', limit=5)
         return await run_model('提炼', request.app.state.name_model.refine(payload), request.app.state.operation_logger)
 
     @application.post('/api/v1/gpsr/names/translate', response_model=TranslatedNames)
@@ -99,6 +136,9 @@ def create_app(settings: Settings | None = None, *, model_transport: httpx.Async
                         request_id: str = Header(alias='Idempotency-Key', min_length=8, max_length=100),
                         user: User = Depends(get_current_user),
                         session: Session = Depends(get_database_session)) -> TranslatedNames:
+        await limit_name_request(request, 'translate-ip', limit=30)
+        await limit_name_request(request, 'translate-user', key=user.id, limit=10,
+                                 enforce_system_limit=False)
         payload_hash = sha256(json.dumps(payload.model_dump(), sort_keys=True, ensure_ascii=False).encode()).hexdigest()
         session.scalar(select(User.id).where(User.id == user.id).with_for_update())
         existing = session.scalar(select(QuotaLedger).where(QuotaLedger.request_id == request_id))
@@ -149,6 +189,10 @@ def create_app(settings: Settings | None = None, *, model_transport: httpx.Async
             raise HTTPException(409, '翻译任务已提交，请稍后查询原请求结果。') from None
         try:
             names = await request.app.state.name_model.translate(payload)
+        except asyncio.CancelledError:
+            finish_model_quota(session, ledger.id, 'pending_review')
+            request.app.state.operation_logger.warning('品名翻译请求中断，额度已转为待核实。')
+            raise
         except ModelError as error:
             quota_status = 'pending_review' if error.status in {502, 504} else 'failed'
             finish_model_quota(session, ledger.id, quota_status)
@@ -160,6 +204,16 @@ def create_app(settings: Settings | None = None, *, model_transport: httpx.Async
         return names
 
     return application
+
+
+async def limit_name_request(request: Request, operation: str, *, limit: int,
+                             key: str | None = None, enforce_system_limit: bool = True) -> None:
+    limiter: SlidingWindowLimiter = request.app.state.name_limiter
+    client_ip = request.headers.get('x-real-ip') or (request.client.host if request.client else 'unknown')
+    if enforce_system_limit and not limiter.allow('system', 'all', limit=request.app.state.name_system_limit):
+        raise HTTPException(503, '品名服务繁忙，请稍后重试。')
+    if not limiter.allow(operation, key or client_ip, limit=limit):
+        raise HTTPException(429, '品名服务请求过于频繁，请稍后重试。')
 
 
 async def run_model(operation: str, result: Awaitable[NameResult], operation_logger: logging.Logger = logger) -> NameResult:

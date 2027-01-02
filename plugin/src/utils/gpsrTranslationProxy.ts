@@ -20,6 +20,19 @@ const serviceErrors: Record<number, string> = {
   422: '品名或原文语言无效，请检查后重试。',
   429: '品名服务请求过于频繁，请稍后重试。',
   504: '品名服务响应超时，请稍后重试。',
+  503: '品名服务繁忙，请稍后重试。',
+};
+
+const codedServiceErrors: Record<string, string> = {
+  auth_required: '登录状态已失效，请重新登录后继续翻译。',
+  entitlement_required: '当前会员不包含三语翻译权益。',
+  quota_exhausted: '本周期三语翻译额度已用完。',
+  rate_limited: '翻译请求过于频繁，请稍后重试。',
+  result_pending_review: '本次翻译结果正在核实，请稍后重试。',
+  request_conflict: '翻译任务状态冲突，请稍后查询原任务。',
+  model_timeout: '模型请求超时，额度正在核实，请稍后查看。',
+  model_unavailable: '模型服务暂不可用，请稍后重试。',
+  service_unavailable: '品名服务暂不可用，请稍后重试。',
 };
 
 export async function handleGpsrNameRequest(message: unknown, options = serviceOptions): Promise<GpsrNameResponse> {
@@ -47,13 +60,17 @@ export async function handleGpsrNameRequest(message: unknown, options = serviceO
       if (typeof token !== 'string') return fail(serviceErrors[401]);
       requestHeaders.Authorization = `Bearer ${token}`;
       requestHeaders['Idempotency-Key'] = crypto.randomUUID();
+      requestHeaders['X-Client-Version'] = chrome.runtime?.getManifest?.().version ?? 'unknown';
     }
     const response = await options.request(new URL(`/api/v1/gpsr/names/${route}`, options.origin), {
       method: 'POST', headers: requestHeaders,
       body: JSON.stringify({ name, sourceLanguage }), signal: AbortSignal.timeout(20_000),
       credentials: 'omit', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer',
     });
-    if (!response.ok) return fail(serviceErrors[response.status] ?? unavailable);
+    if (!response.ok) {
+      const body = await response.json().catch(() => ({})) as { code?: string };
+      return fail((body.code && codedServiceErrors[body.code]) || serviceErrors[response.status] || unavailable);
+    }
     const body: unknown = await response.json();
     const data = refining ? readLabelName(asRecord(body)?.name) : readTranslatedNames(body);
     if (!data) return fail(`${refining ? '提炼' : '翻译'}结果格式无效，请重试。`);

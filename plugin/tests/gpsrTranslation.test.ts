@@ -32,6 +32,7 @@ describe('GPSR 品名服务', () => {
     expect(JSON.parse(String(request?.body))).toEqual({ name: names.ro, sourceLanguage: 'ro' });
     expect(request?.headers).toMatchObject({ 'Content-Type': 'application/json' });
     expect(request?.headers).toMatchObject({ Authorization: 'Bearer test-session-token' });
+    expect(request?.headers).toHaveProperty('X-Client-Version', 'unknown');
     expect(request?.headers).toHaveProperty('Idempotency-Key');
     expect(request?.redirect).toBe('error');
   });
@@ -68,6 +69,21 @@ describe('GPSR 品名服务', () => {
   it.each([[401, '登录账号'], [403, '权益'], [429, '频繁'], [502, '暂不可用'], [504, '超时']])('将服务状态 %i 转换为用户提示', async (status, hint) => {
     const options = service(vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status })));
     await expect(handleGpsrNameRequest(translation, options)).resolves.toMatchObject({ ok: false, error: expect.stringContaining(hint) });
+  });
+
+  it('按服务端错误码区分额度不足与结果待核实', async () => {
+    const quota = service(vi.fn<typeof fetch>().mockResolvedValue(Response.json(
+      { code: 'quota_exhausted', detail: '本周期额度已用完。' }, { status: 429 },
+    )));
+    await expect(handleGpsrNameRequest(translation, quota)).resolves.toMatchObject({
+      ok: false, error: '本周期三语翻译额度已用完。',
+    });
+    const pending = service(vi.fn<typeof fetch>().mockResolvedValue(Response.json(
+      { code: 'result_pending_review', detail: '等待核实。' }, { status: 409 },
+    )));
+    await expect(handleGpsrNameRequest(translation, pending)).resolves.toMatchObject({
+      ok: false, error: expect.stringContaining('正在核实'),
+    });
   });
 
   it('拒绝不完整译文', async () => {

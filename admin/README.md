@@ -65,6 +65,7 @@ Compose 中的外部网络 `emag-backend` 需预先存在，MySQL 容器也要�
 
 ```nginx
 limit_req_zone $binary_remote_addr zone=gpsr_api:10m rate=10r/m;
+limit_req_zone $binary_remote_addr zone=gpsr_names:10m rate=30r/m;
 
 server {
     listen 443 ssl;
@@ -105,8 +106,10 @@ server {
     }
 
     location ~ ^/api/v1/gpsr/names/(refine|translate)$ {
-        limit_req zone=gpsr_api burst=3 nodelay;
+        limit_req zone=gpsr_names burst=5 nodelay;
         limit_req_status 429;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_read_timeout 25s;
         proxy_pass http://127.0.0.1:8001;
     }
@@ -184,7 +187,11 @@ npm run build
 | `DELETE /api/v1/auth/sessions`      | Cookie 或 Bearer 会话                       | 撤销全部设备                                   |
 | `DELETE /api/v1/auth/account`       | Cookie 或 Bearer 会话                       | 移除账号手机号和密码，保留去标识化审计行                     |
 
-提炼接口匿名访问。翻译及会员权益接口由会话鉴权，反向代理按客户端 IP 限流。提炼支持最长 2000 字符的标题，`sourceLanguage` 可填 `null`。翻译支持最长 160 字符的单行品名，原文语言可选 `zh-CN`、`ro`、`bg`、`hu`、`en`。如果原文语言与某个输出字段相同，该字段直接复用品名。
+提炼接口匿名访问，最多接收 2000 个 UTF-16 字符，并按来源 IP 每分钟最多 5 次。翻译要求有效服务端会话和 `gpsr_translate` 权益，品名最多 160 个 UTF-16 字符且必须为单行；每用户每分钟最多 10 次、每来源 IP 每分钟最多 30 次。当前单进程服务实例每分钟最多接收 300 次品名请求。反向代理另按来源 IP 限流，应用层还会独立校验。原文语言可选 `zh-CN`、`ro`、`bg`、`hu`、`en`。如果原文语言与某个输出字段相同，该字段直接复用品名。
+
+翻译请求携带 `Idempotency-Key` 和 `X-Client-Version`。未携带版本头的旧插件继续可用，并按 `legacy` 记录。服务日志每次只记录客户端版本，不记录品名、用户 ID 或令牌。版本覆盖情况可从保留 30 个 UTC 自然日的服务日志统计；只有连续 30 天所有翻译调用都带新版本号且没有 `legacy` 或 `invalid` 调用，才可另行移除旧客户端兼容。
+
+品名接口使用稳定错误码：`invalid_input`、`auth_required`、`entitlement_required`、`quota_exhausted`、`rate_limited`、`result_pending_review`、`request_conflict`、`model_timeout`、`model_unavailable` 和 `service_unavailable`。登录失效可重新登录；额度不足、限流、待核实和服务错误会保留本地表单及草稿。
 
 ## 会员与额度
 
@@ -192,7 +199,7 @@ npm run build
 
 `GET /api/v1/membership/me` 同时供官网与插件读取权益、余额、重置时刻和更新时间。接口返回带时区的 UTC 时间戳。额度周期按 UTC 每月 1 日 00:00 重置，对应北京时间每月 1 日 08:00。官网与插件按北京时间显示精确时刻。多个有效会员的相同权益按额度较高者生效，延期按当前最长有效期顺延，会员实例保存开通时的套餐权益快照。
 
-翻译调用在模型请求前事务预占一个 `gpsr_translate` 单位，成功后结算一个单位，确定失败释放额度。模型超时或上游连接结果不确定时保留预占并标记待核实，由管理员查询供应商结果后调用 `/api/v1/admin/quotas/reservations/{request_id}/reconcile` 结算。相同 `Idempotency-Key` 返回原任务状态或已缓存译文，不会重复调用模型。额度流水和会员调整均可通过审计记录追溯。
+翻译调用在模型请求前事务预占一个 `gpsr_translate` 单位，成功后结算一个单位，确定失败释放额度。模型超时、上游连接中断或请求取消时保留预占并标记待核实，由管理员查询供应商结果后调用 `/api/v1/admin/quotas/reservations/{request_id}/reconcile` 结算。相同 `Idempotency-Key` 返回原任务状态或已缓存译文，不会重复调用模型。额度流水和会员调整均可通过审计记录追溯。
 
 ### 运营后台接口
 

@@ -76,6 +76,45 @@ def test_refine_forwards_name_and_language_with_server_credentials():
     assert response.json() == {'name': NAMES['zh']}
 
 
+def test_refine_is_anonymous_and_rate_limited_by_source_ip():
+    calls = []
+
+    def handler(_request):
+        calls.append(1)
+        return model_response({'name': NAMES['zh']})
+
+    with make_client(handler) as client:
+        responses = [client.post(f'{API}/refine', json={'name': '背心'}) for _ in range(6)]
+    assert [response.status_code for response in responses] == [200, 200, 200, 200, 200, 429]
+    assert responses[-1].json()['code'] == 'rate_limited'
+    assert len(calls) == 5
+
+
+def test_translation_requires_session_and_returns_stable_auth_error_code():
+    with make_client(lambda _: pytest.fail('匿名翻译不得调用模型')) as client:
+        client.headers.pop('Authorization')
+        response = client.post(f'{API}/translate', headers={'Idempotency-Key': 'anonymous-translation-01'},
+                               json={'name': 'Vest', 'sourceLanguage': 'en'})
+    assert response.status_code == 401
+    assert response.json()['code'] == 'auth_required'
+
+
+def test_translation_is_limited_by_user_before_model_call():
+    calls = []
+
+    def handler(_request):
+        calls.append(1)
+        return model_response(NAMES)
+
+    with make_client(handler) as client:
+        responses = [client.post(f'{API}/translate', headers={
+            'Idempotency-Key': f'user-rate-limit-{index:04d}',
+        }, json={'name': 'Vest', 'sourceLanguage': 'en'}) for index in range(11)]
+    assert [response.status_code for response in responses] == [200] * 10 + [429]
+    assert responses[-1].json()['code'] == 'rate_limited'
+    assert len(calls) == 10
+
+
 def test_translate_calls_model_once_and_reuses_original_for_source_target():
     requests = []
 
@@ -84,7 +123,8 @@ def test_translate_calls_model_once_and_reuses_original_for_source_target():
         return model_response({key: value for key, value in NAMES.items() if key != 'ro'})
 
     with make_client(handler) as client:
-        response = client.post(f'{API}/translate', headers={'Idempotency-Key': 'test-translation-0001'},
+        response = client.post(f'{API}/translate', headers={'Idempotency-Key': 'test-translation-0001',
+                                                            'X-Client-Version': '1.2.0'},
                                json={'name': '  Maiou de damă  ', 'sourceLanguage': 'ro'})
         replay = client.post(f'{API}/translate', headers={'Idempotency-Key': 'test-translation-0001'},
                              json={'name': '  Maiou de damă  ', 'sourceLanguage': 'ro'})
@@ -96,6 +136,21 @@ def test_translate_calls_model_once_and_reuses_original_for_source_target():
     assert replay.status_code == 200
     assert replay.json() == response.json()
     assert conflict.status_code == 409
+
+
+def test_translation_version_log_excludes_name_and_request_identifier(tmp_path, monkeypatch):
+    monkeypatch.setenv('SERVICE_LOG_DIRECTORY', str(tmp_path))
+    request_id = 'version-log-request-0001'
+    private_name = 'Private sample product title for logging'
+    with make_client(lambda _: model_response(NAMES)) as client:
+        response = client.post(f'{API}/translate', headers={
+            'Idempotency-Key': request_id, 'X-Client-Version': '1.2.0',
+        }, json={'name': private_name, 'sourceLanguage': 'en'})
+    assert response.status_code == 200
+    logs = '\n'.join(path.read_text(encoding='utf-8') for path in tmp_path.glob('gpsr-*.log'))
+    assert 'GPSR 翻译客户端版本调用，版本 1.2.0。' in logs
+    assert private_name not in logs
+    assert request_id not in logs
 
 
 def test_translation_settlement_preserves_concurrent_admin_reconciliation():
@@ -180,7 +235,8 @@ def test_health_anonymous_access_and_invalid_inputs_do_not_call_model():
                                ('refine', {**valid, 'name': '  '})]:
             response = client.post(f'{API}/{route}', json=invalid)
             assert response.status_code == 422
-            assert set(response.json()) == {'detail'}
+            assert response.json()['code'] == 'invalid_input'
+            assert set(response.json()) == {'code', 'detail'}
 
 
 @pytest.mark.parametrize(('status', 'expected'), [(429, 429), (401, 502), (500, 502)])

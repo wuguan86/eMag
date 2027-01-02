@@ -53,10 +53,11 @@ def test_extension_translation_headers_are_allowed_by_cors(tmp_path):
         response = client.options('/api/v1/gpsr/names/translate', headers={
             'Origin': 'chrome-extension://fmmgoccclamilkekkclfbfkladoejdgm',
             'Access-Control-Request-Method': 'POST',
-            'Access-Control-Request-Headers': 'authorization,content-type,idempotency-key',
+            'Access-Control-Request-Headers': 'authorization,content-type,idempotency-key,x-client-version',
         })
         assert response.status_code == 200
         assert 'idempotency-key' in response.headers['access-control-allow-headers'].lower()
+        assert 'x-client-version' in response.headers['access-control-allow-headers'].lower()
     finally:
         client.__exit__(None, None, None)
         engine.dispose()
