@@ -11,15 +11,14 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from ..audit import record_audit
 from ..models import AuthSession, User
+from ..timestamps import as_utc
 from .security import issue_session, verify_password, verify_totp
 
 
 router = APIRouter(prefix='/api/v1/admin/auth', tags=['管理端认证'])
 bearer_scheme = HTTPBearer(auto_error=False)
-
-
-def _as_utc(value: datetime) -> datetime:
-    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+COOKIE_NAME = 'emag_session'
+CSRF_COOKIE = 'emag_csrf'
 
 
 class AdminLoginRequest(BaseModel):
@@ -52,11 +51,12 @@ def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     session: Session = Depends(get_database_session),
 ) -> User:
-    token = credentials.credentials if credentials and credentials.scheme.lower() == 'bearer' else request.cookies.get('emag_session')
+    bearer_token = credentials.credentials if credentials and credentials.scheme.lower() == 'bearer' else None
+    token = bearer_token or request.cookies.get(COOKIE_NAME)
     if not token:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, '请先登录。', headers={'WWW-Authenticate': 'Bearer'})
-    if request.method not in {'GET', 'HEAD', 'OPTIONS'} and request.cookies.get('emag_session'):
-        csrf_cookie = request.cookies.get('emag_csrf', '')
+    if request.method not in {'GET', 'HEAD', 'OPTIONS'} and request.cookies.get(COOKIE_NAME):
+        csrf_cookie = request.cookies.get(CSRF_COOKIE, '')
         csrf_header = request.headers.get('x-csrf-token', '')
         origin = request.headers.get('origin', '')
         if not csrf_cookie or csrf_cookie != csrf_header or origin not in getattr(request.app.state, 'allowed_origins', ()):
@@ -64,7 +64,7 @@ def get_current_user(
     token_hash = sha256(token.encode('ascii', errors='ignore')).hexdigest()
     auth_session = session.scalar(select(AuthSession).where(AuthSession.token_hash == token_hash))
     now = datetime.now(timezone.utc)
-    if auth_session is None or auth_session.revoked_at is not None or _as_utc(auth_session.expires_at) <= now:
+    if auth_session is None or auth_session.revoked_at is not None or as_utc(auth_session.expires_at) <= now:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, '登录状态已失效，请重新登录。',
                             headers={'WWW-Authenticate': 'Bearer'})
     user = session.get(User, auth_session.user_id)
@@ -73,6 +73,8 @@ def get_current_user(
                             headers={'WWW-Authenticate': 'Bearer'})
     auth_session.last_used_at = now
     session.commit()
+    if not bearer_token:
+        request.state.web_session_expires_at = as_utc(auth_session.expires_at)
     return user
 
 

@@ -30,7 +30,7 @@ def test_empty_database_upgrade_is_repeatable_and_preserves_existing_tables(tmp_
             inspector.get_table_names())
         with engine.connect() as connection:
             assert connection.scalar(text('SELECT value FROM legacy_project_data')) == '保留记录'
-            assert connection.scalar(text('SELECT version_num FROM alembic_version')) == '20270101_02'
+            assert connection.scalar(text('SELECT version_num FROM alembic_version')) == '20270101_03'
     finally:
         engine.dispose()
 

@@ -49,21 +49,60 @@ def test_register_consumes_single_purpose_code_and_creates_secure_web_session(tm
         assert 'access_token' not in response.json()
         assert 'httponly' in response.headers['set-cookie'].lower()
         assert client.get('/api/v1/auth/me').json()['phone'] == '+40712345678'
+        membership = client.get('/api/v1/membership/me')
+        assert membership.status_code == 200
+        assert membership.json()['memberships'] == []
+        redeem_path = '/api/v1/membership/redeem'
+        redeem_payload = {'code': 'missing-test-code', 'request_id': 'test-redeem-request'}
+        assert client.post(redeem_path, json=redeem_payload).status_code == 403
+        csrf = client.cookies.get('emag_csrf')
+        assert client.post(redeem_path, json=redeem_payload, headers={
+            'Origin': 'https://emag.example', 'X-CSRF-Token': csrf,
+        }).status_code == 400
         assert client.post('/api/v1/auth/register', json={
             'phone': '+40712345678', 'code': codes[0], 'password': 'correct-horse-battery',
         }).status_code == 400
         blocked = client.delete('/api/v1/auth/account')
         assert blocked.status_code == 403
-        csrf = client.cookies.get('emag_csrf')
         deleted = client.delete('/api/v1/auth/account', headers={
             'Origin': 'https://emag.example', 'X-CSRF-Token': csrf,
         })
         assert deleted.status_code == 204
+        assert client.cookies.get('emag_session') is None
+        assert client.cookies.get('emag_csrf') is None
         with factory() as session:
             user = session.scalar(select(User).where(User.phone.is_(None), User.is_active.is_(False)))
             assert user is not None
             assert user.password_hash is None
             assert len(session.scalars(select(AuthSession).where(AuthSession.user_id == user.id)).all()) == 0
+    finally:
+        client.__exit__(None, None, None)
+        engine.dispose()
+
+
+def test_account_details_upgrades_legacy_cookie_without_extending_session(tmp_path, monkeypatch):
+    client, factory, _codes, engine = create_phone_client(tmp_path, monkeypatch)
+    try:
+        user_id = str(uuid4())
+        token, token_hash, expires_at = issue_session(user_id)
+        with factory() as session:
+            session.add(User(id=user_id, role='member', phone='+40712345678'))
+            session.add(AuthSession(id=str(uuid4()), user_id=user_id, token_hash=token_hash, expires_at=expires_at))
+            session.commit()
+        client.cookies.set('emag_session', token, domain='emag.example', path='/api/v1/auth')
+        assert client.get('/api/v1/membership/me').status_code == 401
+
+        response = client.get('/api/v1/auth/me')
+        assert response.status_code == 200
+        assert response.headers['cache-control'] == 'no-store'
+        assert client.get('/api/v1/membership/me').status_code == 200
+        [cookie] = [item for item in client.cookies.jar if item.name == 'emag_session']
+        assert cookie.path == '/api/v1/'
+        assert cookie.secure
+        assert cookie.expires <= expires_at.timestamp() + 1
+        [device] = client.get('/api/v1/auth/sessions').json()
+        assert device['current'] is True
+        assert device['last_used_at'].endswith(('+00:00', 'Z'))
     finally:
         client.__exit__(None, None, None)
         engine.dispose()

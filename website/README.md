@@ -14,12 +14,13 @@ npm ci
 npm run dev
 ```
 
-浏览器打开 Vite 输出的本地地址。Vite 将 `/api/v1/gpsr/names/` 与 `/api/v1/auth/` 请求代理到配置的 API 服务。账号 Cookie 仅用于 HTTPS 发布环境，本地登录联调需通过 HTTPS 开发代理验证。安装按钮默认指向插件的 Chrome 应用商店详情页。如需更换地址，商店链接和支持邮箱可在 `.env.local` 中设置，字段示例见 `.env.example`。
+浏览器打开 Vite 输出的本地地址。Vite 将认证、会员和三语翻译请求代理到 `VITE_ACCOUNT_API_ORIGIN`，将匿名品名提炼请求代理到 `VITE_GPSR_API_ORIGIN`。用 Chrome 在 `http://127.0.0.1:5173/account/` 本地联调时，将 `VITE_ACCOUNT_API_ORIGIN` 设为 `http://127.0.0.1:8000`，并在后端的 `CORS_ALLOWED_ORIGINS` 中加入实际打开的 Vite 来源。Chrome 支持在回环地址使用 Secure Cookie，正式环境使用 HTTPS。安装按钮默认指向插件的 Chrome 应用商店详情页，商店链接和支持邮箱可在 `.env.local` 中设置。
 
 ```dotenv
 VITE_CHROME_STORE_URL=https://chromewebstore.google.com/detail/fmmgoccclamilkekkclfbfkladoejdgm?utm_source=item-share-cb
 VITE_SUPPORT_EMAIL=591004761@qq.com
 VITE_GPSR_API_ORIGIN=https://emag.toutouapp.cn
+VITE_ACCOUNT_API_ORIGIN=https://emag.toutouapp.cn
 ```
 
 商店地址须使用 HTTPS。留空或无效时，安装按钮使用默认详情页地址。邮箱默认采用上架资料中的公开支持邮箱。官网内的隐私政策链接统一指向同目录的 `./privacy.html`。发布前应核实云平台、网络接入层和模型服务的实际保存规则。
@@ -57,7 +58,13 @@ server {
     location ~ ^/api/v1/gpsr/names/(refine|translate)$ {
         client_max_body_size 32k;
         proxy_read_timeout 25s;
-        proxy_pass http://127.0.0.1:8000;
+        proxy_pass http://127.0.0.1:8001;
+    }
+
+    location ~ ^/api/v1/(auth/(challenge|register|login/password|login/sms|password/reset|me|sessions|sessions/[0-9a-f-]+|logout|account)|membership/(plans|me|redeem))$ {
+        client_max_body_size 16k;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_pass http://127.0.0.1:8001;
     }
 
     location = / {

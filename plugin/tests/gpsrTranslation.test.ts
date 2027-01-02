@@ -9,6 +9,9 @@ const origin = 'https://gpsr.example.com';
 const translation = { type: 'TRANSLATE_GPSR_NAME', name: names.ro, sourceLanguage: 'ro' };
 
 function service(request = vi.fn<typeof fetch>().mockResolvedValue(Response.json(names))) {
+  vi.stubGlobal('chrome', { storage: { session: {
+    setAccessLevel: vi.fn(), get: vi.fn().mockResolvedValue({ 'emag.account.session': 'test-session-token' }),
+  } } });
   return { origin, request };
 }
 
@@ -18,7 +21,9 @@ describe('GPSR 品名服务', () => {
   it('通过扩展后台发起单次翻译并获得完整结果', async () => {
     const options = service();
     const sendMessage = vi.fn((message: unknown) => handleGpsrNameRequest(message, options));
-    vi.stubGlobal('chrome', { runtime: { sendMessage } });
+    vi.stubGlobal('chrome', { runtime: { sendMessage }, storage: { session: {
+      setAccessLevel: vi.fn(), get: vi.fn().mockResolvedValue({ 'emag.account.session': 'test-session-token' }),
+    } } });
     await expect(translateProductName(` ${names.ro} `, 'ro')).resolves.toEqual(names);
     expect(sendMessage).toHaveBeenCalledExactlyOnceWith(translation);
     expect(options.request).toHaveBeenCalledTimes(1);
@@ -26,7 +31,8 @@ describe('GPSR 品名服务', () => {
     expect(String(url)).toBe(`${origin}/api/v1/gpsr/names/translate`);
     expect(JSON.parse(String(request?.body))).toEqual({ name: names.ro, sourceLanguage: 'ro' });
     expect(request?.headers).toMatchObject({ 'Content-Type': 'application/json' });
-    expect(request?.headers).not.toHaveProperty('Authorization');
+    expect(request?.headers).toMatchObject({ Authorization: 'Bearer test-session-token' });
+    expect(request?.headers).toHaveProperty('Idempotency-Key');
     expect(request?.redirect).toBe('error');
   });
 
@@ -59,7 +65,7 @@ describe('GPSR 品名服务', () => {
     expect(options.request).not.toHaveBeenCalled();
   });
 
-  it.each([[401, '暂不可用'], [429, '频繁'], [502, '暂不可用'], [504, '超时']])('将服务状态 %i 转换为用户提示', async (status, hint) => {
+  it.each([[401, '登录账号'], [403, '权益'], [429, '频繁'], [502, '暂不可用'], [504, '超时']])('将服务状态 %i 转换为用户提示', async (status, hint) => {
     const options = service(vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status })));
     await expect(handleGpsrNameRequest(translation, options)).resolves.toMatchObject({ ok: false, error: expect.stringContaining(hint) });
   });

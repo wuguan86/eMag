@@ -1,5 +1,7 @@
 import logging
 import os
+from hashlib import sha256
+import json
 from collections.abc import Awaitable
 from contextlib import asynccontextmanager
 from time import perf_counter
@@ -7,6 +9,7 @@ from typing import TypeVar
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, Header
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -15,6 +18,15 @@ from .auth.routes import router as admin_auth_router
 from .auth.phone import router as account_auth_router
 from .database import create_database_engine, create_session_factory
 from .model import ModelError, NameModel
+from .memberships import router as membership_router
+from .quotas import router as quota_router
+from .auth.routes import get_current_user, get_database_session
+from .memberships.routes import current_entitlements, period_bounds, utc_now
+from .models import QuotaAccount, QuotaLedger, User
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+from uuid import uuid4
 from .names import RefinedName, RefineRequest, TranslatedNames, TranslateRequest
 from .settings import Settings
 from .service_logging import service_logging
@@ -42,13 +54,15 @@ def create_app(settings: Settings | None = None, *, model_transport: httpx.Async
     application = FastAPI(title='GPSR 品名服务', lifespan=lifespan)
     application.include_router(admin_auth_router)
     application.include_router(account_auth_router)
+    application.include_router(membership_router)
+    application.include_router(quota_router)
     cors_origins = settings.allowed_origins if settings else tuple(
         origin.strip().rstrip('/') for origin in os.getenv('CORS_ALLOWED_ORIGINS', '').split(',')
         if origin.strip())
     if cors_origins:
         application.add_middleware(CORSMiddleware, allow_origins=list(cors_origins),
                                    allow_credentials=True, allow_methods=['GET', 'POST', 'DELETE'],
-                                   allow_headers=['Authorization', 'Content-Type', 'X-CSRF-Token'])
+                                   allow_headers=['Authorization', 'Content-Type', 'X-CSRF-Token', 'Idempotency-Key'])
 
     @application.exception_handler(RequestValidationError)
     async def invalid_request(_request: Request, error: RequestValidationError) -> JSONResponse:
@@ -66,9 +80,78 @@ def create_app(settings: Settings | None = None, *, model_transport: httpx.Async
     async def refine(payload: RefineRequest, request: Request) -> RefinedName:
         return await run_model('提炼', request.app.state.name_model.refine(payload), request.app.state.operation_logger)
 
-    @application.post('/api/v1/gpsr/names/translate')
-    async def translate(payload: TranslateRequest, request: Request) -> TranslatedNames:
-        return await run_model('翻译', request.app.state.name_model.translate(payload), request.app.state.operation_logger)
+    @application.post('/api/v1/gpsr/names/translate', response_model=TranslatedNames)
+    async def translate(payload: TranslateRequest, request: Request,
+                        request_id: str = Header(alias='Idempotency-Key', min_length=8, max_length=100),
+                        user: User = Depends(get_current_user),
+                        session: Session = Depends(get_database_session)) -> TranslatedNames:
+        payload_hash = sha256(json.dumps(payload.model_dump(), sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+        session.scalar(select(User.id).where(User.id == user.id).with_for_update())
+        existing = session.scalar(select(QuotaLedger).where(QuotaLedger.request_id == request_id))
+        if existing:
+            if (existing.user_id != user.id or existing.entitlement_key != 'gpsr_translate'
+                    or existing.units != 1 or existing.payload_hash != payload_hash):
+                raise HTTPException(409, '请求标识已用于其他额度请求。')
+            if existing.status == 'success':
+                if existing.result:
+                    return TranslatedNames.model_validate(existing.result)
+                raise HTTPException(502, '原请求已核实并结算，但译文不可恢复，请重新创建翻译任务。')
+            if existing.status == 'failed':
+                raise HTTPException(502, '本次翻译已失败，请新建翻译任务重试。')
+            raise HTTPException(409, '本次翻译结果待核实，请勿重复发起。')
+
+        now = utc_now()
+        _, entitlements = current_entitlements(session, user.id, now)
+        definition = entitlements.get('gpsr_translate')
+        if definition is None:
+            raise HTTPException(403, '当前会员不包含三语翻译权益。')
+        period_start, period_end = period_bounds(now)
+        account = session.scalar(select(QuotaAccount).where(
+            QuotaAccount.user_id == user.id, QuotaAccount.entitlement_key == 'gpsr_translate',
+            QuotaAccount.period_start == period_start).with_for_update())
+        if account is None:
+            account = QuotaAccount(id=str(uuid4()), user_id=user.id, entitlement_key='gpsr_translate',
+                period_start=period_start, period_end=period_end,
+                allowance=int(definition.get('monthly_limit', 0)))
+            session.add(account)
+            session.flush()
+        else:
+            account.allowance = max(account.allowance, int(definition.get('monthly_limit', 0)))
+        if account.allowance - account.reserved - account.consumed < 1:
+            raise HTTPException(429, '本周期三语翻译额度已用完。')
+        account.reserved += 1
+        ledger = QuotaLedger(id=str(uuid4()), user_id=user.id, account_id=account.id,
+            request_id=request_id, payload_hash=payload_hash, entitlement_key='gpsr_translate',
+            units=1, status='reserved')
+        session.add(ledger)
+        try:
+            session.commit()
+        except IntegrityError:
+            session.rollback()
+            replay = session.scalar(select(QuotaLedger).where(QuotaLedger.request_id == request_id))
+            if (replay and replay.user_id == user.id and replay.payload_hash == payload_hash
+                    and replay.status == 'success' and replay.result):
+                return TranslatedNames.model_validate(replay.result)
+            raise HTTPException(409, '翻译任务已提交，请稍后查询原请求结果。') from None
+        try:
+            names = await request.app.state.name_model.translate(payload)
+        except ModelError as error:
+            if error.status in {502, 504}:
+                ledger.status = 'pending_review'
+            else:
+                account.reserved -= 1
+                ledger.status = 'failed'
+            session.commit()
+            request.app.state.operation_logger.warning('品名翻译失败，状态码 %d，额度状态 %s。',
+                                                       error.status, ledger.status)
+            raise HTTPException(error.status, str(error)) from None
+        account.reserved -= 1
+        account.consumed += 1
+        ledger.status = 'success'
+        ledger.result = names.model_dump()
+        session.commit()
+        request.app.state.operation_logger.info('品名翻译完成，额度按一次用户任务结算。')
+        return names
 
     return application
 

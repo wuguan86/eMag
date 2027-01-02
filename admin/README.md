@@ -14,7 +14,7 @@ Copy-Item .env.example .env
 
 配置模型供应商的 `LLM_BASE_URL`、`LLM_MODEL` 和 `LLM_API_KEY`。`LLM_MODEL` 用于从原标题提炼短品名；中文短品名的 RO/BG/HU 翻译默认使用百炼 `qwen-mt-flash`，可通过 `LLM_TRANSLATION_MODEL` 覆盖模型名。
 `LLM_BASE_URL` 填供应商的接口基础地址，例如 `https://api.example.com/v1`，应用会追加 `/chat/completions`。
-品名接口匿名开放给插件使用，`LLM_API_KEY` 仅保存在服务端。服务端不再需要插件访问令牌。
+品名提炼保持匿名可用。三语翻译需要登录并按一次用户任务扣减权益，插件令牌或官网安全 Cookie 仅用于会话验证，`LLM_API_KEY` 仅保存在服务端。
 如果提炼模型默认开启深度思考且接口支持 `enable_thinking`（例如 `qwen3.8-flash`），可在 `.env` 中设置 `LLM_ENABLE_THINKING=false`。该选项仅发送给提炼模型。翻译服务对中文短品名并发请求三种目标语言，单路超时或返回无效内容时接口返回错误，前端可重试。修改配置后重启服务。
 
 本地测试账号流程时可在 `.env` 设置 `SMS_MOCK=true`。发送验证码接口返回 200，验证码只输出在后端终端日志中，不包含在 HTTP 响应里，也不会调用阿里云。完成本地开发后设回 `SMS_MOCK=false`，真实短信流程需要配置阿里云 Dysmsapi 凭据、签名和模板。
@@ -32,7 +32,7 @@ Invoke-RestMethod http://127.0.0.1:8000/health
 
 ## 云服务器部署
 
-在云服务器的 `admin` 目录创建并填写 `.env`，将容器端口绑定到本机，由 Nginx 提供 HTTPS 公网入口。品名接口匿名访问，公网流量必须经过启用 IP 限流的 Nginx，不要直接暴露 Uvicorn 端口。数据库使用独立的 `emag_toolbox`，不得复用其他项目的数据库或数据库账号。
+在云服务器的 `admin` 目录创建并填写 `.env`，将容器端口绑定到本机，由 Nginx 提供 HTTPS 公网入口。公网流量必须经过启用 IP 限流的 Nginx，不要直接暴露 Uvicorn 端口。数据库使用独立的 `emag_toolbox`，不得复用其他项目的数据库或数据库账号。
 
 ```sh
 chmod 600 .env
@@ -61,7 +61,7 @@ curl -fsS http://127.0.0.1:8001/health
 
 Compose 中的外部网络 `emag-backend` 需预先存在，MySQL 容器也要加入该网络。首次部署按上面的顺序构建镜像、执行迁移、初始化管理员，再启动应用。以后更新在新代码上传完成后运行 `docker compose build`、`docker compose run --rm app alembic upgrade head` 和 `docker compose up -d`。迁移在应用启动之前执行。C1 服务绑定本机 8001，原 8000 服务可先保留用于回退。启动后验证 `/health`、匿名品名接口和管理员登录。管理员通过 `/api/v1/admin/auth/login` 提交用户名、密码和 TOTP 动态码，后续管理请求携带短期 Bearer 会话令牌。
 
-将下面的 Nginx 规则并入现有 HTTPS 站点配置，在 `http` 上下文定义限流区。`server_name` 和证书路径必须使用已配置的真实域名。请求体限制为 16 KiB，代理只开放健康检查、现有品名接口、管理认证和账号接口，其余路径返回 404。认证接口每个 IP 限 10 次/分钟并允许最多 3 个突发请求，应用还会按手机号、来源和每日预算再次限制短信挑战。
+将下面的 Nginx 规则并入现有 HTTPS 站点配置，在 `http` 上下文定义限流区。`server_name` 和证书路径必须使用已配置的真实域名。请求体限制为 16 KiB，代理只开放健康检查、品名、管理认证、账号、会员和额度接口，其余路径返回 404。认证接口每个 IP 限 10 次/分钟并允许最多 3 个突发请求，应用还会按手机号、来源和每日预算再次限制短信挑战。
 
 ```nginx
 limit_req_zone $binary_remote_addr zone=gpsr_api:10m rate=10r/m;
@@ -89,6 +89,18 @@ server {
         limit_req_status 429;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_pass http://127.0.0.1:8001;
+    }
+
+    location ~ ^/api/v1/(membership/(plans|me|redeem)|quotas/reservations(/[A-Za-z0-9_-]+/settle)?)$ {
+        limit_req zone=gpsr_api burst=3 nodelay;
+        limit_req_status 429;
+        proxy_pass http://127.0.0.1:8001;
+    }
+
+    location ~ ^/api/v1/admin/(membership/(plans(/[0-9a-f-]+/publish)?|campaigns(/[0-9a-f-]+/disable)?)|membership/grants|membership/[0-9a-f-]+/change|quotas/reservations/[A-Za-z0-9_-]+/reconcile)$ {
+        limit_req zone=gpsr_api burst=3 nodelay;
+        limit_req_status 429;
         proxy_pass http://127.0.0.1:8001;
     }
 
@@ -153,23 +165,131 @@ npm run build
 
 ## 接口
 
-| 请求                                  | JSON 输入                                  | 成功响应                             |
-| ----------------------------------- | ---------------------------------------- | -------------------------------- |
-| `GET /health`                       | 空                                        | `{"status":"ok"}`                |
-| `POST /api/v1/gpsr/names/refine`    | `{"name":"商品原标题","sourceLanguage":"zh-CN"}` | `{"name":"短品名"}`                 |
-| `POST /api/v1/gpsr/names/translate` | `{"name":"短品名","sourceLanguage":"zh-CN"}` | 包含 `zh`、`ro`、`bg`、`hu` 的 JSON 对象 |
-| `POST /api/v1/admin/auth/login`     | 用户名、密码和 TOTP 动态码                         | 短期 Bearer 会话令牌                   |
-| `GET /api/v1/admin/auth/me`         | Bearer 管理员会话                             | 当前管理员 ID 和角色                     |
-| `POST /api/v1/admin/auth/logout`    | Bearer 会话                                | 撤销当前会话并写入审计                      |
-| `POST /api/v1/auth/challenge`       | 手机号和用途 `register`、`login` 或 `reset` | 统一的验证码发送结果                         |
-| `POST /api/v1/auth/register`        | 手机号、注册验证码和至少 10 位密码                 | 官网安全 Cookie 会话                         |
-| `POST /api/v1/auth/login/password` | 手机号、密码和客户端类型                         | 官网 Cookie 或扩展 Bearer 会话               |
-| `POST /api/v1/auth/login/sms`      | 手机号、短信验证码和客户端类型                     | 官网 Cookie 或扩展 Bearer 会话               |
-| `POST /api/v1/auth/password/reset`  | 手机号、重置验证码和新密码                       | 密码更新并撤销全部设备                         |
-| `GET /api/v1/auth/me`               | Cookie 或 Bearer 会话                         | 当前会员账号                                 |
-| `GET /api/v1/auth/sessions`         | Cookie 或 Bearer 会话                         | 当前账号有效设备                             |
-| `DELETE /api/v1/auth/sessions/{id}` | Cookie 或 Bearer 会话                         | 撤销指定设备                                 |
-| `DELETE /api/v1/auth/sessions`      | Cookie 或 Bearer 会话                         | 撤销全部设备                                 |
-| `DELETE /api/v1/auth/account`       | Cookie 或 Bearer 会话                         | 移除账号手机号和密码，保留去标识化审计行             |
+| 请求                                  | JSON 输入                                  | 成功响应                                     |
+| ----------------------------------- | ---------------------------------------- | ---------------------------------------- |
+| `GET /health`                       | 空                                        | `{"status":"ok"}`                        |
+| `POST /api/v1/gpsr/names/refine`    | `{"name":"商品原标题","sourceLanguage":"zh-CN"}` | `{"name":"短品名"}`                         |
+| `POST /api/v1/gpsr/names/translate` | Bearer 或 Cookie、`Idempotency-Key`、品名和原文语言 | 包含 `zh`、`ro`、`bg`、`hu` 的 JSON 对象，按一次用户任务扣额度 |
+| `POST /api/v1/admin/auth/login`     | 用户名、密码和 TOTP 动态码                         | 短期 Bearer 会话令牌                           |
+| `GET /api/v1/admin/auth/me`         | Bearer 管理员会话                             | 当前管理员 ID 和角色                             |
+| `POST /api/v1/admin/auth/logout`    | Bearer 会话                                | 撤销当前会话并写入审计                              |
+| `POST /api/v1/auth/challenge`       | 手机号和用途 `register`、`login` 或 `reset`      | 统一的验证码发送结果                               |
+| `POST /api/v1/auth/register`        | 手机号、注册验证码和至少 10 位密码                      | 官网安全 Cookie 会话                           |
+| `POST /api/v1/auth/login/password`  | 手机号、密码和客户端类型                             | 官网 Cookie 或扩展 Bearer 会话                  |
+| `POST /api/v1/auth/login/sms`       | 手机号、短信验证码和客户端类型                          | 官网 Cookie 或扩展 Bearer 会话                  |
+| `POST /api/v1/auth/password/reset`  | 手机号、重置验证码和新密码                            | 密码更新并撤销全部设备                              |
+| `GET /api/v1/auth/me`               | Cookie 或 Bearer 会话                       | 当前会员账号                                   |
+| `GET /api/v1/auth/sessions`         | Cookie 或 Bearer 会话                       | 当前账号有效设备                                 |
+| `DELETE /api/v1/auth/sessions/{id}` | Cookie 或 Bearer 会话                       | 撤销指定设备                                   |
+| `DELETE /api/v1/auth/sessions`      | Cookie 或 Bearer 会话                       | 撤销全部设备                                   |
+| `DELETE /api/v1/auth/account`       | Cookie 或 Bearer 会话                       | 移除账号手机号和密码，保留去标识化审计行                     |
 
-两个 POST 接口匿名访问，由反向代理按客户端 IP 限流。提炼支持最长 2000 字符的标题，`sourceLanguage` 可填 `null`。翻译支持最长 160 字符的单行品名，原文语言可选 `zh-CN`、`ro`、`bg`、`hu`、`en`。如果原文语言与某个输出字段相同，该字段直接复用品名。
+提炼接口匿名访问。翻译及会员权益接口由会话鉴权，反向代理按客户端 IP 限流。提炼支持最长 2000 字符的标题，`sourceLanguage` 可填 `null`。翻译支持最长 160 字符的单行品名，原文语言可选 `zh-CN`、`ro`、`bg`、`hu`、`en`。如果原文语言与某个输出字段相同，该字段直接复用品名。
+
+## 会员与额度
+
+套餐版本通过 `POST /api/v1/admin/membership/plans` 创建，再通过 `/api/v1/admin/membership/plans/{id}/publish` 发布。发布版本只读，后续修改须创建新版本。管理员可建兑换活动并一次生成兑换码，管理端响应只在创建时返回明文兑换码，数据库仅保存 SHA-256 摘要。兑换活动按 UTC 时刻判断有效期，停用后不接受新兑换。
+
+`GET /api/v1/membership/me` 同时供官网与插件读取权益、余额、重置时刻和更新时间。接口返回带时区的 UTC 时间戳。额度周期按 UTC 每月 1 日 00:00 重置，对应北京时间每月 1 日 08:00。官网与插件按北京时间显示精确时刻。多个有效会员的相同权益按额度较高者生效，延期按当前最长有效期顺延，会员实例保存开通时的套餐权益快照。
+
+翻译调用在模型请求前事务预占一个 `gpsr_translate` 单位，成功后结算一个单位，确定失败释放额度。模型超时或上游连接结果不确定时保留预占并标记待核实，由管理员查询供应商结果后调用 `/api/v1/admin/quotas/reservations/{request_id}/reconcile` 结算。相同 `Idempotency-Key` 返回原任务状态或已缓存译文，不会重复调用模型。额度流水和会员调整均可通过审计记录追溯。
+
+### 在本地创建 C3 验收数据
+
+让本地服务的 `DATABASE_URL` 和迁移命令的 `MIGRATION_DATABASE_URL` 使用各自账号连接 `emag_toolbox_test`，运行 `./.venv/Scripts/python.exe -m alembic upgrade head` 后启动 Uvicorn。在 MySQL 测试连接中用 `SELECT DATABASE();` 核对数据库名。若测试库还没有管理员，在当前 PowerShell 会话配置 `DATABASE_URL` 和与 Uvicorn 一致的 `ADMIN_MFA_ENCRYPTION_KEY`，再执行 `./.venv/Scripts/python.exe -m app.bootstrap_admin`，将返回的 TOTP 设置链接导入认证器。
+
+1. 打开 [本地 Swagger](http://127.0.0.1:8000/docs)，用 `POST /api/v1/admin/auth/login` 输入测试管理员用户名、密码和 TOTP。点击 **Authorize**，填返回的 `access_token`，输入时省略 `Bearer ` 前缀。
+2. 在 `POST /api/v1/admin/membership/plans` 创建套餐，输入 `{"plan_code":"c3-test","name":"C3 测试套餐","entitlements":{"gpsr_translate":{"monthly_limit":1}}}`，复制响应 `id`。
+3. 用 `POST /api/v1/admin/membership/plans/{plan_id}/publish` 发布该 ID。
+4. 在 `POST /api/v1/admin/membership/campaigns` 填下面的 JSON，将 `plan_version_id` 和时间替换为本次的值，让当前 UTC 时间落在活动区间内。PowerShell 可用 `[DateTime]::UtcNow.AddMinutes(-5).ToString('o')` 生成开始时间，用 `[DateTime]::UtcNow.AddDays(1).ToString('o')` 生成结束时间。复制响应 `codes[0]`，在官网测试卖家的「会员权益」中兑换。检查套餐、到期时间、余额和重置时间。明文兑换码只在创建响应中返回。
+
+```json
+{
+  "name": "C3 本地验收",
+  "plan_version_id": "<上一步的套餐版本 ID>",
+  "duration_days": 7,
+  "total_limit": 1,
+  "starts_at": "2027-01-01T00:00:00Z",
+  "ends_at": "2027-02-01T00:00:00Z",
+  "code_count": 1
+}
+```
+
+### 在 MySQL 测试库争抢最后一份额度和兑换名额
+
+直接测试本地 Uvicorn 端口，避免代理限流把业务返回的 429 混入结果。用 `POST /api/v1/auth/login/password` 为测试卖家登录，填写 `client_type: "extension"` 取得 Bearer 会话。可使用两个独立会话登录同一卖家，再用两个不同卖家分别登录。
+
+- **额度**。用一个本月尚未使用额度的测试卖家兑换上面的 1 次/月套餐。并发用这个卖家的两个会话向 `POST /api/v1/quotas/reservations` 发送不同的请求 ID。预期一个 200、一个 429，查询会员接口应显示 `reserved=1`、`available=0`。用成功的请求 ID 重发原请求，应返回 `replayed=true`。测试完成后对成功的请求调用 `POST /api/v1/quotas/reservations/{request_id}/settle`，请求体为 `{"status":"failed"}`，释放试验预占。这条测试路径无需调用模型。
+- **兑换名额**。为同一套餐新建一个活动，设 `total_limit=1`、`code_count=2`。让两个不同的测试卖家各用一个兑换码并发请求 `POST /api/v1/membership/redeem`，用两个不同的请求 ID。预期一个 200、一个 400（名额已用完），新活动的 `redemption_campaigns.used_count` 和关联的 `redemption_records` 行数均为 1。用成功者的会话和原请求体重发，应返回同一个 `membership_id`，且 `replayed=true`。两个不同的码可以验证活动总名额，避免两个请求仅在单码上竞争。
+
+可将下面代码保存为临时 `check_c3_race.py`，在 `admin` 目录用 `./.venv/Scripts/python.exe ./check_c3_race.py` 运行。分别选 `quota` 和 `redeem`。脚本同步发出请求、检查重放，并在额度测试后释放占用。重跑兑换测试时创建新活动。
+
+```python
+from concurrent.futures import ThreadPoolExecutor
+from getpass import getpass
+from threading import Barrier
+from uuid import uuid4
+
+import httpx
+
+base_url = 'http://127.0.0.1:8000'
+mode = input('测试项目（quota 或 redeem）: ').strip()
+if mode not in {'quota', 'redeem'}:
+    raise SystemExit('请输入 quota 或 redeem。')
+
+tokens = [getpass(f'测试会话 {index + 1} 的 Bearer token: ') for index in range(2)]
+headers = [{'Authorization': f'Bearer {token}'} for token in tokens]
+with httpx.Client(base_url=base_url, timeout=15) as client:
+    users = [client.get('/api/v1/auth/me', headers=item).raise_for_status().json()['id']
+             for item in headers]
+    if (users[0] == users[1]) != (mode == 'quota'):
+        raise SystemExit('额度测试需要同一卖家，兑换测试需要两个不同卖家。')
+    if mode == 'quota':
+        status = client.get('/api/v1/membership/me', headers=headers[0]).raise_for_status().json()
+        quota = next((item for item in status['quotas'] if item['entitlement_key'] == 'gpsr_translate'), None)
+        if quota is None or quota['available'] != 1:
+            raise SystemExit('测试卖家当前需要恰好剩余 1 次翻译额度。')
+        reserved_before = quota['reserved']
+
+path = '/api/v1/quotas/reservations' if mode == 'quota' else '/api/v1/membership/redeem'
+payloads = [{'request_id': uuid4().hex} for _ in range(2)]
+for index, payload in enumerate(payloads):
+    if mode == 'quota':
+        payload.update(entitlement_key='gpsr_translate', units=1)
+    else:
+        payload['code'] = getpass(f'活动兑换码 {index + 1}: ')
+if mode == 'redeem' and payloads[0]['code'] == payloads[1]['code']:
+    raise SystemExit('请输入同一活动下的两个不同兑换码。')
+
+start = Barrier(2)
+
+def submit(index):
+    with httpx.Client(base_url=base_url, timeout=15) as client:
+        start.wait(timeout=5)
+        return client.post(path, headers=headers[index], json=payloads[index])
+
+with ThreadPoolExecutor(max_workers=2) as executor:
+    results = list(executor.map(submit, range(2)))
+
+codes = sorted(response.status_code for response in results)
+print('并发请求状态码', codes)
+assert codes == ([200, 429] if mode == 'quota' else [200, 400]), codes
+winner = next(index for index, response in enumerate(results) if response.status_code == 200)
+with httpx.Client(base_url=base_url, timeout=15) as client:
+    try:
+        replay = client.post(path, headers=headers[winner], json=payloads[winner]).raise_for_status().json()
+        assert replay['replayed'] is True
+        if mode == 'redeem':
+            assert replay['membership_id'] == results[winner].json()['membership_id']
+        else:
+            status = client.get('/api/v1/membership/me', headers=headers[winner]).raise_for_status().json()
+            quota = next(item for item in status['quotas'] if item['entitlement_key'] == 'gpsr_translate')
+            assert quota['available'] == 0
+            assert quota['reserved'] == reserved_before + 1
+        print('原请求重放校验通过。')
+    finally:
+        if mode == 'quota':
+            request_id = payloads[winner]['request_id']
+            client.post(f'{path}/{request_id}/settle', headers=headers[winner],
+                        json={'status': 'failed'}).raise_for_status()
+```

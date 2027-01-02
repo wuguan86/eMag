@@ -70,3 +70,106 @@ class SmsChallenge(Base):
     consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     delivery_status: Mapped[str] = mapped_column(String(16), nullable=False, default='pending')
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class MembershipPlanVersion(Base):
+    __tablename__ = 'membership_plan_versions'
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    plan_code: Mapped[str] = mapped_column(String(64), nullable=False)
+    version: Mapped[int] = mapped_column(nullable=False)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    entitlements: Mapped[dict] = mapped_column(JSON, nullable=False)
+    is_published: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_by: Mapped[str] = mapped_column(ForeignKey('users.id', ondelete='RESTRICT'), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+    __table_args__ = (Index('ix_membership_plan_code_version', 'plan_code', 'version', unique=True),)
+
+
+class Membership(Base):
+    __tablename__ = 'memberships'
+    __table_args__ = (Index('ix_memberships_user_status_expiry', 'user_id', 'status', 'expires_at'),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey('users.id', ondelete='RESTRICT'), nullable=False)
+    plan_version_id: Mapped[str] = mapped_column(ForeignKey('membership_plan_versions.id', ondelete='RESTRICT'), nullable=False)
+    plan_snapshot: Mapped[dict] = mapped_column(JSON, nullable=False)
+    source: Mapped[str] = mapped_column(String(16), nullable=False)
+    credential_id: Mapped[str | None] = mapped_column(String(36))
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default='active')
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class QuotaAccount(Base):
+    __tablename__ = 'quota_accounts'
+    __table_args__ = (Index('ix_quota_accounts_user_entitlement_period', 'user_id', 'entitlement_key', 'period_start', unique=True),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey('users.id', ondelete='RESTRICT'), nullable=False)
+    entitlement_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    period_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    period_end: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    allowance: Mapped[int] = mapped_column(nullable=False)
+    reserved: Mapped[int] = mapped_column(nullable=False, default=0)
+    consumed: Mapped[int] = mapped_column(nullable=False, default=0)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
+
+
+class QuotaLedger(Base):
+    __tablename__ = 'quota_ledger'
+    __table_args__ = (Index('ix_quota_ledger_user_created', 'user_id', 'created_at'),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey('users.id', ondelete='RESTRICT'), nullable=False)
+    account_id: Mapped[str] = mapped_column(ForeignKey('quota_accounts.id', ondelete='RESTRICT'), nullable=False)
+    request_id: Mapped[str] = mapped_column(String(100), nullable=False, unique=True)
+    payload_hash: Mapped[str | None] = mapped_column(String(64))
+    entitlement_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    units: Mapped[int] = mapped_column(nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    result: Mapped[dict | None] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
+
+
+class RedemptionCampaign(Base):
+    __tablename__ = 'redemption_campaigns'
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    plan_version_id: Mapped[str] = mapped_column(ForeignKey('membership_plan_versions.id', ondelete='RESTRICT'), nullable=False)
+    duration_days: Mapped[int] = mapped_column(nullable=False)
+    total_limit: Mapped[int] = mapped_column(nullable=False)
+    used_count: Mapped[int] = mapped_column(nullable=False, default=0)
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_by: Mapped[str] = mapped_column(ForeignKey('users.id', ondelete='RESTRICT'), nullable=False)
+
+
+class RedemptionCode(Base):
+    __tablename__ = 'redemption_codes'
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    campaign_id: Mapped[str] = mapped_column(ForeignKey('redemption_campaigns.id', ondelete='RESTRICT'), nullable=False)
+    code_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class RedemptionRecord(Base):
+    __tablename__ = 'redemption_records'
+    __table_args__ = (Index('ix_redemption_user_request', 'user_id', 'request_id', unique=True),
+                      Index('ix_redemption_code_once', 'code_id', unique=True))
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey('users.id', ondelete='RESTRICT'), nullable=False)
+    campaign_id: Mapped[str] = mapped_column(ForeignKey('redemption_campaigns.id', ondelete='RESTRICT'), nullable=False)
+    code_id: Mapped[str] = mapped_column(ForeignKey('redemption_codes.id', ondelete='RESTRICT'), nullable=False)
+    request_id: Mapped[str] = mapped_column(String(100), nullable=False)
+    membership_id: Mapped[str] = mapped_column(ForeignKey('memberships.id', ondelete='RESTRICT'), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())

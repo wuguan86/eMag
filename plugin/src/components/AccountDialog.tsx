@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { LogOut, UserRound, X } from 'lucide-react';
+import { formatBeijingTime } from '../utils/beijingTime';
 
 type AccountResult = { ok: boolean; error?: string; phone?: string };
+type MembershipSummary = { memberships: Array<{ id: string; plan: { name: string }; expires_at: string }>; quotas: Array<{ entitlement_key: string; available: number; monthly_limit: number; reset_at: string }>; updated_at: string };
 type LoginMode = 'password' | 'sms';
 
 function sendAccountRequest(action: string, payload?: Record<string, string>) {
@@ -17,6 +19,7 @@ export function AccountDialog() {
   const [signedIn, setSignedIn] = useState(false);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [membership, setMembership] = useState<MembershipSummary | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -25,6 +28,15 @@ export function AccountDialog() {
       if (result.phone) setPhone(result.phone);
     }).catch(() => setSignedIn(false));
   }, [open]);
+
+  useEffect(() => {
+    if (!open || !signedIn) return;
+    let active = true;
+    void sendAccountRequest('membership').then((result) => {
+      if (active) setMembership(result.ok ? result as AccountResult & MembershipSummary : null);
+    }).catch(() => { if (active) setMembership(null); });
+    return () => { active = false; };
+  }, [open, signedIn]);
 
   async function run(action: () => Promise<AccountResult>, success: string) {
     setBusy(true);
@@ -52,6 +64,11 @@ export function AccountDialog() {
       <button type="button" className="account-dialog-close" aria-label="关闭" onClick={() => setOpen(false)}><X size={18}/></button>
       <h2 id="account-dialog-title">账号与会员</h2>
       {signedIn ? <><p>此扩展设备已登录。设备管理和账号删除可在官网用户中心操作。</p>
+        {membership && <section className="account-membership-summary" aria-label="会员权益">
+          {membership.memberships.length ? membership.memberships.map((item) => <p key={item.id}>{item.plan.name} · 到期 <time dateTime={item.expires_at}>{formatBeijingTime(item.expires_at)}</time></p>) : <p>当前没有生效的会员权益</p>}
+          {membership.quotas.map((quota) => <p key={quota.entitlement_key}>{quota.entitlement_key}：可用 {quota.available} / {quota.monthly_limit}，<time dateTime={quota.reset_at}>{formatBeijingTime(quota.reset_at)}</time> 重置</p>)}
+          <p>更新于 <time dateTime={membership.updated_at}>{formatBeijingTime(membership.updated_at)}</time>（北京时间）</p>
+        </section>}
         <button className="account-dialog-primary" type="button" disabled={busy} onClick={() => void run(() => sendAccountRequest('logout'), '已退出此设备。')}><LogOut size={15}/>退出此设备</button>
         <a href="https://emag.toutouapp.cn/account/" target="_blank" rel="noreferrer">打开官网用户中心</a>
       </> : <><p>基础工具无需登录。登录用于使用账号权益。</p>

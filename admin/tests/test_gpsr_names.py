@@ -1,10 +1,19 @@
 import json
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+import tempfile
+from uuid import uuid4
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
 
+from app.auth.security import issue_session
+from app.database import Base
 from app.main import create_app
+from app.models import AuthSession, Membership, MembershipPlanVersion, User
 from app.settings import Settings
 
 
@@ -14,7 +23,34 @@ NAMES = {'zh': '女士罗纹吊带背心', 'ro': 'Maiou reiat cu bretele', 'bg':
 
 
 def make_client(handler):
-    return TestClient(create_app(SETTINGS, model_transport=httpx.MockTransport(handler)))
+    database_file = tempfile.NamedTemporaryFile(suffix='.sqlite3', delete=False)
+    database_file.close()
+    database_path = Path(database_file.name)
+    database_url = f'sqlite:///{database_path.as_posix()}'
+    engine = create_engine(database_url)
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine, expire_on_commit=False)
+    user_id = str(uuid4())
+    token, token_hash, expires_at = issue_session(user_id)
+    now = datetime.now(timezone.utc)
+    with factory() as session:
+        plan = MembershipPlanVersion(id=str(uuid4()), plan_code='pro', version=1, name='专业版',
+            entitlements={'gpsr_translate': {'monthly_limit': 100}}, is_published=True,
+            published_at=now, created_by=user_id)
+        session.add_all([User(id=user_id, role='member', phone='+40123456789', is_active=True),
+            AuthSession(id=str(uuid4()), user_id=user_id, token_hash=token_hash, expires_at=expires_at),
+            plan, Membership(id=str(uuid4()), user_id=user_id, plan_version_id=plan.id,
+                plan_snapshot={'plan_code': 'pro', 'version': 1, 'name': '专业版',
+                               'entitlements': {'gpsr_translate': {'monthly_limit': 100}}},
+                source='gift', starts_at=now - timedelta(minutes=1),
+                expires_at=now + timedelta(days=30), status='active')])
+        session.commit()
+    settings = Settings(SETTINGS.model_base_url, SETTINGS.model_name, SETTINGS.model_api_key,
+                        database_url=database_url)
+    client = TestClient(create_app(settings, model_transport=httpx.MockTransport(handler)),
+                        headers={'Authorization': f'Bearer {token}', 'Idempotency-Key': 'test-translation-default'})
+    client.factory = factory
+    return client
 
 
 def model_response(content):
@@ -46,10 +82,18 @@ def test_translate_calls_model_once_and_reuses_original_for_source_target():
         return model_response({key: value for key, value in NAMES.items() if key != 'ro'})
 
     with make_client(handler) as client:
-        response = client.post(f'{API}/translate', json={'name': '  Maiou de damă  ', 'sourceLanguage': 'ro'})
+        response = client.post(f'{API}/translate', headers={'Idempotency-Key': 'test-translation-0001'},
+                               json={'name': '  Maiou de damă  ', 'sourceLanguage': 'ro'})
+        replay = client.post(f'{API}/translate', headers={'Idempotency-Key': 'test-translation-0001'},
+                             json={'name': '  Maiou de damă  ', 'sourceLanguage': 'ro'})
+        conflict = client.post(f'{API}/translate', headers={'Idempotency-Key': 'test-translation-0001'},
+                               json={'name': 'Different input uses the same task key', 'sourceLanguage': 'en'})
     assert len(requests) == 1
     assert response.status_code == 200
     assert response.json() == {**NAMES, 'ro': 'Maiou de damă'}
+    assert replay.status_code == 200
+    assert replay.json() == response.json()
+    assert conflict.status_code == 409
 
 
 def test_chinese_translation_uses_mt_options_without_thinking(monkeypatch):
@@ -69,9 +113,9 @@ def test_chinese_translation_uses_mt_options_without_thinking(monkeypatch):
                       'Hungarian': NAMES['hu']}[body['translation_options']['target_lang']]
         return httpx.Response(200, json={'choices': [{'message': {'content': translated}}]})
 
-    transport = httpx.MockTransport(handler)
-    with TestClient(create_app(Settings.from_environment(), model_transport=transport)) as client:
-        response = client.post(f'{API}/translate', json={'name': NAMES['zh'], 'sourceLanguage': 'zh-CN'})
+    with make_client(handler) as client:
+        response = client.post(f'{API}/translate', headers={'Idempotency-Key': 'test-translation-0002'},
+                               json={'name': NAMES['zh'], 'sourceLanguage': 'zh-CN'})
 
     assert response.status_code == 200
     assert response.json() == NAMES

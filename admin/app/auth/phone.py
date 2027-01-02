@@ -3,6 +3,7 @@ from hashlib import sha256
 import hmac
 import ipaddress
 import json
+from math import ceil
 import os
 import re
 import secrets
@@ -18,15 +19,16 @@ from sqlalchemy.orm import Session
 
 from ..audit import record_audit
 from ..models import AuthSession, SmsChallenge, User
-from .routes import get_current_user, get_database_session
+from ..timestamps import as_utc
+from .routes import COOKIE_NAME, CSRF_COOKIE, get_current_user, get_database_session
 from .security import hash_password, issue_session, verify_password
 
 
 router = APIRouter(prefix='/api/v1/auth', tags=['手机号账号'])
 PURPOSES = {'register', 'login', 'reset'}
 PHONE_PATTERN = re.compile(r'^\+(86\d{11}|40\d{9}|359\d{8,9}|36\d{8,9})$')
-COOKIE_NAME = 'emag_session'
-CSRF_COOKIE = 'emag_csrf'
+SESSION_COOKIE_PATH = '/api/v1/'
+LEGACY_SESSION_COOKIE_PATH = '/api/v1/auth'
 
 
 def _source_address(request: Request) -> str:
@@ -255,11 +257,24 @@ def sms_login(payload: SmsLoginRequest, response: Response,
                          expires_at=expires_at)
 
 
+def _set_session_cookie(response: Response, token: str, max_age: int) -> None:
+    # 清除旧路径的 Cookie，避免认证接口优先读取旧会话。
+    response.delete_cookie(COOKIE_NAME, path=LEGACY_SESSION_COOKIE_PATH,
+                           secure=True, httponly=True, samesite='strict')
+    response.set_cookie(COOKIE_NAME, token, max_age=max_age, httponly=True, secure=True,
+                        samesite='strict', path=SESSION_COOKIE_PATH)
+
+
 def _set_web_cookies(response: Response, token: str) -> None:
-    response.set_cookie(COOKIE_NAME, token, max_age=43200, httponly=True, secure=True,
-                        samesite='strict', path='/api/v1/auth')
+    _set_session_cookie(response, token, max_age=43200)
     response.set_cookie(CSRF_COOKIE, secrets.token_urlsafe(24), max_age=43200, httponly=False,
                         secure=True, samesite='strict', path='/')
+
+
+def _clear_web_cookies(response: Response) -> None:
+    for path in (SESSION_COOKIE_PATH, LEGACY_SESSION_COOKIE_PATH):
+        response.delete_cookie(COOKIE_NAME, path=path, secure=True, httponly=True, samesite='strict')
+    response.delete_cookie(CSRF_COOKIE, path='/', secure=True, samesite='strict')
 
 
 @router.post('/password/reset', status_code=204)
@@ -279,15 +294,23 @@ def reset_password(payload: ResetRequest, session: Session = Depends(get_databas
 def list_sessions(request: Request, user: User = Depends(get_current_user),
                   session: Session = Depends(get_database_session)) -> list[dict[str, object]]:
     return [{'id': item.id, 'device_name': item.device_name, 'client_type': item.client_type,
-             'created_at': item.created_at, 'last_used_at': item.last_used_at, 'current': _token_hash(request) == item.token_hash}
+             'created_at': as_utc(item.created_at), 'last_used_at': as_utc(item.last_used_at),
+             'current': _token_hash(request) == item.token_hash}
             for item in session.scalars(select(AuthSession).where(
                 AuthSession.user_id == user.id, AuthSession.revoked_at.is_(None),
                 AuthSession.expires_at > datetime.now(timezone.utc))).all()]
 
 
 @router.get('/me', response_model=AccountResult)
-def account_details(user: User = Depends(get_current_user)) -> AccountResult:
-    return AccountResult(id=user.id, phone=user.phone or '', created_at=user.created_at)
+def account_details(request: Request, response: Response,
+                    user: User = Depends(get_current_user)) -> AccountResult:
+    response.headers['Cache-Control'] = 'no-store'
+    expires_at = getattr(request.state, 'web_session_expires_at', None)
+    if expires_at is not None:
+        # 旧 Cookie 只能通过认证路径收到，沿用原会话及到期时间扩展路径。
+        remaining = ceil((expires_at - datetime.now(timezone.utc)).total_seconds())
+        _set_session_cookie(response, request.cookies[COOKIE_NAME], max_age=max(0, remaining))
+    return AccountResult(id=user.id, phone=user.phone or '', created_at=as_utc(user.created_at))
 
 
 def _token_hash(request: Request) -> str:
@@ -332,8 +355,7 @@ def logout(request: Request, response: Response, user: User = Depends(get_curren
                                       AuthSession.revoked_at.is_(None)).update(
         {'revoked_at': datetime.now(timezone.utc)})
     session.commit()
-    response.delete_cookie(COOKIE_NAME, path='/api/v1/auth', secure=True, httponly=True, samesite='strict')
-    response.delete_cookie(CSRF_COOKIE, path='/', secure=True, samesite='strict')
+    _clear_web_cookies(response)
 
 
 @router.delete('/account', status_code=204)
@@ -347,6 +369,5 @@ def delete_account(request: Request, response: Response, user: User = Depends(ge
     user.password_hash = None
     user.is_active = False
     session.commit()
-    response.delete_cookie(COOKIE_NAME, path='/api/v1/auth', secure=True, httponly=True, samesite='strict')
-    response.delete_cookie(CSRF_COOKIE, path='/', secure=True, samesite='strict')
+    _clear_web_cookies(response)
 

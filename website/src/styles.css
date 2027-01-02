@@ -258,6 +258,12 @@ footer { background: #f6f9fd; font-size: 14px; color: var(--muted); }
 .account-card label { display: grid; gap: 8px; color: #425875; font-size: 14px; }
 .account-card input { width: 100%; min-height: 46px; border: 1px solid #cfdaea; border-radius: 9px; padding: 10px 12px; font: inherit; }
 .account-card form > .button { justify-content: center; margin-top: 4px; }
+.account-card .membership-status { display: grid; gap: 8px; margin-top: 24px; padding-block: 20px; border-block: 1px solid var(--line); }
+.account-card .membership-status > h3, .account-card .membership-status > p { margin: 0; }
+.membership-status small { color: var(--muted); }
+.account-card .membership-status form { gap: 10px; margin-top: 8px; }
+.membership-status form .button { justify-self: start; }
+.membership-status form .button:disabled { opacity: .55; cursor: default; transform: none; background: var(--blue); }
 .code-field { display: flex; gap: 8px; }
 .code-field button, .device-list button, .account-modes button, .account-actions button { border: 1px solid #d7e2f0; border-radius: 8px; padding: 9px 12px; background: #f7faff; color: #205487; font: inherit; cursor: pointer; }
 .code-field button { flex: 0 0 auto; }

@@ -1,19 +1,27 @@
 import type { LocalizedText, ProductNameLanguage } from '../../plugin/src/types';
 import { containsChinese, isProductNameLanguage } from '../../plugin/src/utils/productNameSource';
 import { labelNameLimit, productTitleLimit, readLabelName, readTranslatedNames } from '../../plugin/src/utils/gpsrNameProtocol';
+import { readAccountCsrfToken } from './accountCsrf';
 
 const serviceErrors: Record<number, string> = {
+  401: '请登录账号后使用三语翻译。',
+  403: '当前会员不包含三语翻译权益。',
   422: '品名或原文语言无效，请检查后重试。',
   429: '品名服务请求过于频繁，请稍后重试。',
   504: '品名服务响应超时，请稍后重试。',
 };
 
 async function requestNameService<T>(operation: 'refine' | 'translate', name: string, sourceLanguage: ProductNameLanguage | null): Promise<T> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (operation === 'translate') {
+    headers['Idempotency-Key'] = crypto.randomUUID();
+    headers['X-CSRF-Token'] = readAccountCsrfToken();
+  }
   let response: Response;
   try {
     response = await fetch(`/api/v1/gpsr/names/${operation}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({ name, sourceLanguage }),
       credentials: 'same-origin',
       redirect: 'error',

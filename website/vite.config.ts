@@ -7,12 +7,15 @@ export default defineConfig(({ mode }) => {
   const environment = loadEnv(mode, process.cwd(), 'VITE_');
   const gpsrApiTarget = environment.VITE_GPSR_API_ORIGIN?.trim() || 'https://emag.toutouapp.cn';
   const accountApiTarget = environment.VITE_ACCOUNT_API_ORIGIN?.trim() || 'https://emag.toutouapp.cn';
+  const accountProxy = { target: accountApiTarget, changeOrigin: true, secure: true };
   return {
     server: {
       fs: { allow: ['.', '../plugin/src', '../plugin/node_modules'] },
       proxy: {
+        '/api/v1/gpsr/names/translate': accountProxy,
         '/api/v1/gpsr/names': { target: gpsrApiTarget, changeOrigin: true, secure: true },
-        '/api/v1/auth': { target: accountApiTarget, changeOrigin: true, secure: true },
+        '/api/v1/auth': accountProxy,
+        '/api/v1/membership': accountProxy,
       },
     },
     resolve: { dedupe: ['react', 'react-dom'] },

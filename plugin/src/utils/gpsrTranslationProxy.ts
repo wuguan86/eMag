@@ -15,6 +15,8 @@ const serviceOptions: GpsrServiceOptions = {
 };
 
 const serviceErrors: Record<number, string> = {
+  401: '请登录账号后使用三语翻译。',
+  403: '当前会员不包含三语翻译权益。',
   422: '品名或原文语言无效，请检查后重试。',
   429: '品名服务请求过于频繁，请稍后重试。',
   504: '品名服务响应超时，请稍后重试。',
@@ -37,8 +39,17 @@ export async function handleGpsrNameRequest(message: unknown, options = serviceO
   const unavailable = `${refining ? '提炼' : '翻译'}服务暂不可用，请稍后重试。`;
   try {
     const route = refining ? 'refine' : 'translate';
+    const requestHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (!refining) {
+      await chrome.storage.session.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
+      const stored = await chrome.storage.session.get('emag.account.session');
+      const token = stored['emag.account.session'];
+      if (typeof token !== 'string') return fail(serviceErrors[401]);
+      requestHeaders.Authorization = `Bearer ${token}`;
+      requestHeaders['Idempotency-Key'] = crypto.randomUUID();
+    }
     const response = await options.request(new URL(`/api/v1/gpsr/names/${route}`, options.origin), {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      method: 'POST', headers: requestHeaders,
       body: JSON.stringify({ name, sourceLanguage }), signal: AbortSignal.timeout(20_000),
       credentials: 'omit', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer',
     });

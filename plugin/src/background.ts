@@ -14,7 +14,7 @@ interface ImageJob {
 
 interface AccountRequestMessage {
   type: 'ACCOUNT_REQUEST';
-  action: 'challenge' | 'password-login' | 'sms-login' | 'logout' | 'me';
+  action: 'challenge' | 'password-login' | 'sms-login' | 'logout' | 'me' | 'membership';
   payload?: Record<string, string>;
 }
 
@@ -47,12 +47,13 @@ async function handleAccountRequest(message: AccountRequestMessage): Promise<Rec
   await chrome.storage.session.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
   const stored = await chrome.storage.session.get(accountTokenKey);
   const token = stored[accountTokenKey] as string | undefined;
-  const paths = { challenge: '/challenge', 'password-login': '/login/password', 'sms-login': '/login/sms', logout: '/logout', me: '/me' };
+  const paths = { challenge: '/challenge', 'password-login': '/login/password', 'sms-login': '/login/sms', logout: '/logout', me: '/me', membership: '/membership/me' };
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (token) headers.Authorization = `Bearer ${token}`;
-  const response = await fetch(`${origin}/api/v1/auth${paths[message.action]}`, {
-    method: message.action === 'me' ? 'GET' : 'POST', headers,
-    body: message.action === 'me' || message.action === 'logout' ? undefined : JSON.stringify(message.payload ?? {}),
+  const accountPath = message.action === 'membership' ? '/api/v1/membership/me' : `/api/v1/auth${paths[message.action]}`;
+  const response = await fetch(`${origin}${accountPath}`, {
+    method: message.action === 'me' || message.action === 'membership' ? 'GET' : 'POST', headers,
+    body: message.action === 'me' || message.action === 'membership' || message.action === 'logout' ? undefined : JSON.stringify(message.payload ?? {}),
   });
   if (!response.ok) {
     const body = await response.json().catch(() => ({})) as { detail?: string };

@@ -1,10 +1,12 @@
 import re
+from datetime import datetime
 from typing import Any
 from uuid import uuid4
 
 from sqlalchemy.orm import Session
 
 from .models import AuditLog
+from .timestamps import as_utc
 
 
 SENSITIVE_FIELDS = ('password', 'token', 'secret', 'api_key', 'authorization', 'request_body', '验证码')
@@ -25,6 +27,8 @@ def sanitize_audit_value(value: Any) -> Any:
         return sanitized
     if isinstance(value, list):
         return [sanitize_audit_value(item) for item in value]
+    if isinstance(value, datetime):
+        return as_utc(value).isoformat()
     return value
 
 
