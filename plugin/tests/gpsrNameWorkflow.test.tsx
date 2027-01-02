@@ -187,6 +187,66 @@ describe('GPSR 品名与译文关联', () => {
     await waitFor(() => expect(screen.queryByText('请登录账号后使用三语翻译。')).toBeNull());
   });
 
+  it('翻译发现扩展会话令牌失效时同步刷新已打开的账号面板', async () => {
+    const sendMessage = vi.fn(async (message: { type: string; action?: string }) => {
+      if (message.type === 'TRANSLATE_GPSR_NAME') return { ok: false, error: '请登录账号后使用三语翻译。' };
+      if (message.action === 'me') return { ok: true, phone: '+8613800000000' };
+      if (message.action === 'membership') return { ok: true, memberships: [], quotas: [], updated_at: '2027-01-02T12:00:00Z' };
+      return { ok: true };
+    });
+    vi.stubGlobal('chrome', { ...globalThis.chrome, runtime: { sendMessage } });
+    await mountWithOldNames();
+    render(<AccountDialog/>);
+    fireEvent.click(screen.getByRole('button', { name: '账号与会员' }));
+    await screen.findByRole('button', { name: /退出此设备/ });
+
+    fireEvent.click(screen.getByRole('button', { name: '翻译并生成三语品名' }));
+
+    await screen.findByLabelText('手机号（默认 +86）');
+    expect(screen.queryByRole('button', { name: /退出此设备/ })).toBeNull();
+    expect(screen.getByText('当前扩展登录状态已失效，请重新登录。')).toBeTruthy();
+  });
+
+  it('账号面板重新获得焦点时校验并清除过期登录状态', async () => {
+    let accountChecks = 0;
+    const sendMessage = vi.fn(async (message: { action?: string }) => {
+      if (message.action === 'me') {
+        accountChecks += 1;
+        return accountChecks < 3 ? { ok: true, phone: '+8613800000000' } : { ok: false };
+      }
+      if (message.action === 'membership') return { ok: true, memberships: [], quotas: [], updated_at: '2027-01-02T12:00:00Z' };
+      return { ok: true };
+    });
+    vi.stubGlobal('chrome', { ...globalThis.chrome, runtime: { sendMessage } });
+    render(<AccountDialog/>);
+    fireEvent.click(screen.getByRole('button', { name: '账号与会员' }));
+    await screen.findByRole('button', { name: /退出此设备/ });
+
+    fireEvent(window, new Event('focus'));
+
+    await screen.findByLabelText('手机号（默认 +86）');
+    expect(screen.queryByRole('button', { name: /退出此设备/ })).toBeNull();
+    expect(accountChecks).toBe(3);
+  });
+
+  it('账号面板使用官网相同的三语翻译权益名称', async () => {
+    const sendMessage = vi.fn(async (message: { action?: string }) => {
+      if (message.action === 'me') return { ok: true, phone: '+8613800000000' };
+      if (message.action === 'membership') return {
+        ok: true, memberships: [],
+        quotas: [{ entitlement_key: 'gpsr_translate', available: 498, monthly_limit: 500, reset_at: '2027-02-01T00:00:00Z' }],
+        updated_at: '2027-01-02T12:00:00Z',
+      };
+      return { ok: true };
+    });
+    vi.stubGlobal('chrome', { ...globalThis.chrome, runtime: { sendMessage } });
+    render(<AccountDialog/>);
+    fireEvent.click(screen.getByRole('button', { name: '账号与会员' }));
+
+    await screen.findByText(/三语翻译：可用 498 \/ 500/);
+    expect(screen.queryByText(/gpsr_translate/)).toBeNull();
+  });
+
   it.each(['保存回声', '另一窗口只改尺寸'])('Chrome %s先到时不应拒绝内容未编辑的慢翻译', async (event) => {
     let receive: ((changes: Record<string, { newValue: unknown }>, area: string) => void) | undefined;
     const echoes: Record<string, { newValue: unknown }> = {};

@@ -75,9 +75,20 @@ describe('GPSR 品名服务', () => {
     expect(options.request).not.toHaveBeenCalled();
   });
 
-  it.each([[401, '登录账号'], [403, '权益'], [429, '频繁'], [502, '暂不可用'], [504, '超时']])('将服务状态 %i 转换为用户提示', async (status, hint) => {
+  it.each([[401, '未认可当前扩展登录状态'], [403, '权益'], [429, '频繁'], [502, '暂不可用'], [504, '超时']])('将服务状态 %i 转换为用户提示', async (status, hint) => {
     const options = service(vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status })));
     await expect(handleGpsrNameRequest(translation, options)).resolves.toMatchObject({ ok: false, error: expect.stringContaining(hint) });
+  });
+
+  it('本机没有账号令牌时提示先登录，并且不发送翻译请求', async () => {
+    const options = service();
+    vi.stubGlobal('chrome', { storage: { session: {
+      setAccessLevel: vi.fn(), get: vi.fn().mockResolvedValue({ 'emag.account.session': '' }),
+    } } });
+    await expect(handleGpsrNameRequest(translation, options)).resolves.toMatchObject({
+      ok: false, error: '请登录账号后使用三语翻译。',
+    });
+    expect(options.request).not.toHaveBeenCalled();
   });
 
   it('按服务端错误码区分额度不足与结果待核实', async () => {

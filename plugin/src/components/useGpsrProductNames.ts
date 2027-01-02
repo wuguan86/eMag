@@ -90,7 +90,17 @@ export function useGpsrProductNames(label: ReturnType<typeof useGpsrLabelDraft>,
         setMessage('中文对照和三语品名已填入，请核对后再导出。');
       }
     } catch (error) {
-      if (canApply(id, expected)) setMessage(error instanceof Error ? error.message : '翻译失败，请稍后重试。');
+      if (canApply(id, expected)) {
+        const errorMessage = error instanceof Error ? error.message : '翻译失败，请稍后重试。';
+        if ([
+          '请登录账号后使用三语翻译。',
+          '翻译服务未认可当前扩展登录状态，请退出此设备后重新登录。',
+          '登录状态已失效，请重新登录后继续翻译。',
+        ].includes(errorMessage)) {
+          window.dispatchEvent(new Event('account-session-invalidated'));
+        }
+        setMessage(errorMessage);
+      }
     } finally { finish(id); }
   };
 

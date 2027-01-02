@@ -55,6 +55,8 @@ async function handleAccountRequest(message: AccountRequestMessage): Promise<Rec
   const response = await fetch(`${origin}${accountPath}`, {
     method: message.action === 'me' || message.action === 'membership' ? 'GET' : 'POST', headers,
     body: message.action === 'me' || message.action === 'membership' || message.action === 'logout' ? undefined : JSON.stringify(message.payload ?? {}),
+    // 扩展账号统一使用 Bearer 会话，避免误用网站 Cookie 导致面板、翻译和退出状态不一致。
+    credentials: 'omit',
   });
   if (!response.ok) {
     return { ok: false, error: await readAccountRequestError(response) };

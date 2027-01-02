@@ -17,7 +17,7 @@ const serviceOptions: GpsrServiceOptions = {
 };
 
 const serviceErrors: Record<number, string> = {
-  401: '请登录账号后使用三语翻译。',
+  401: '翻译服务未认可当前扩展登录状态，请退出此设备后重新登录。',
   403: '当前会员不包含三语翻译权益。',
   422: '品名或原文语言无效，请检查后重试。',
   429: '品名服务请求过于频繁，请稍后重试。',
@@ -60,7 +60,7 @@ export async function handleGpsrNameRequest(message: unknown, options = serviceO
       await chrome.storage.session.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
       const stored = await chrome.storage.session.get('emag.account.session');
       const token = stored['emag.account.session'];
-      if (typeof token !== 'string') return fail(serviceErrors[401]);
+      if (typeof token !== 'string' || !token) return fail('请登录账号后使用三语翻译。');
       requestHeaders.Authorization = `Bearer ${token}`;
       requestHeaders['Idempotency-Key'] = crypto.randomUUID();
       requestHeaders['X-Client-Version'] = chrome.runtime?.getManifest?.().version ?? 'unknown';
